@@ -9,29 +9,29 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Layout: deep-blue side nav (12 Neighbours brand) + cream working area; drawer forms slide in from the right.
-   Brand colours from the 12N logo: cream #f8f4e9, 12N blue #3b49c0, brush yellow #f9d46b, orange #e2603a. */
+   Colours match the 12N Staff Portal: dark olive #3a4a34, portal yellow #f8c84a, action green #3d6b16, safety rust #c2410c, warm off-white. */
 :root{
-  --bg:#f8f4e9; --panel:#ffffff; --panel2:#fbf8f1; --ink:#1f2240; --ink2:#4a4d68; --ink3:#767990; --line:#e6e0d2; --line2:#f0ebe0;
-  --brand:#3443b5; --brand2:#4a58c9; --brandSoft:#e8eaf8; --onBrand:#ffffff; --accent:#b8492a; --accentSoft:#fbe9e1; --sun:#f9d46b; --onSun:#1d2360;
-  --ok:#2f7a45; --okSoft:#e3f2e7; --warn:#9a5c08; --warnSoft:#fbf0dc; --bad:#b23a32; --badSoft:#fbe5e2;
-  --info:#355f9c; --infoSoft:#e5edf8; --purple:#6b4a9c; --purpleSoft:#efe8f8; --pink:#b03a6e; --pinkSoft:#fbe6ef;
+  --bg:#f3f3ec; --panel:#ffffff; --panel2:#fdfaeb; --ink:#1f2a1a; --ink2:#4b5644; --ink3:#727b69; --line:#e2e0d0; --line2:#efeee2;
+  --brand:#3d6b16; --brand2:#4d8020; --brandSoft:#e8f0dc; --onBrand:#ffffff; --accent:#c2410c; --accentSoft:#fdf0e6; --sun:#f8c84a; --onSun:#2b3a24;
+  --ok:#2f7a2f; --okSoft:#e4f1df; --warn:#9a5c08; --warnSoft:#fbf0dc; --bad:#b23a32; --badSoft:#fbe5e2;
+  --info:#355f9c; --infoSoft:#e5edf8; --purple:#5046c8; --purpleSoft:#ecebfb; --pink:#b03a6e; --pinkSoft:#fbe6ef;
   --infoInk:#22406b; --warnInk:#6b4306;
-  --nav:#1d2360; --navInk:#eef0ff; --navMuted:#aab1e2; --navHover:#2a3178; --navLine:#343c86; --scrim:rgba(20,22,50,.45);
-  --r:10px; --sh:0 1px 2px rgba(30,30,60,.06),0 4px 14px rgba(30,30,60,.07);
+  --nav:#3a4a34; --navInk:#f5f3e6; --navMuted:#c5ccb8; --navHover:#4a5c42; --navLine:#4f6047; --scrim:rgba(20,28,16,.45);
+  --r:12px; --sh:0 1px 2px rgba(40,50,30,.06),0 4px 14px rgba(40,50,30,.07);
   --font:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#14162a; --panel:#1d2038; --panel2:#23274a; --ink:#eceefe; --ink2:#c3c7e6; --ink3:#9095b8; --line:#343a62; --line2:#2a2f52;
-  --brand:#9aa5ff; --brand2:#b3bbff; --brandSoft:#2a3168; --onBrand:#11143a; --accent:#f39a74; --accentSoft:#3d2418; --sun:#f9d46b; --onSun:#1d2360;
+  --bg:#141a12; --panel:#1c2419; --panel2:#232d1f; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
+  --brand:#9ccc6a; --brand2:#b4dc88; --brandSoft:#2a3a1e; --onBrand:#142010; --accent:#f39a6a; --accentSoft:#3d2418; --sun:#f8c84a; --onSun:#2b3a24;
   --ok:#6cc287; --okSoft:#1d3324; --warn:#e0a84a; --warnSoft:#3a2c14; --bad:#ef7b72; --badSoft:#3d1f1c;
-  --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#b99be6; --purpleSoft:#2c2240; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
-  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#0c0e22; --navHover:#1a1e44; --navLine:#232857; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
+  --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#aaa4f2; --purpleSoft:#25233f; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
+  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#10160e; --navHover:#1e2819; --navLine:#283222; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#14162a; --panel:#1d2038; --panel2:#23274a; --ink:#eceefe; --ink2:#c3c7e6; --ink3:#9095b8; --line:#343a62; --line2:#2a2f52;
-  --brand:#9aa5ff; --brand2:#b3bbff; --brandSoft:#2a3168; --onBrand:#11143a; --accent:#f39a74; --accentSoft:#3d2418; --sun:#f9d46b; --onSun:#1d2360;
+  --bg:#141a12; --panel:#1c2419; --panel2:#232d1f; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
+  --brand:#9ccc6a; --brand2:#b4dc88; --brandSoft:#2a3a1e; --onBrand:#142010; --accent:#f39a6a; --accentSoft:#3d2418; --sun:#f8c84a; --onSun:#2b3a24;
   --ok:#6cc287; --okSoft:#1d3324; --warn:#e0a84a; --warnSoft:#3a2c14; --bad:#ef7b72; --badSoft:#3d1f1c;
-  --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#b99be6; --purpleSoft:#2c2240; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
-  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#0c0e22; --navHover:#1a1e44; --navLine:#232857; --scrim:rgba(0,0,0,.6); color-scheme:dark}
+  --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#aaa4f2; --purpleSoft:#25233f; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
+  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#10160e; --navHover:#1e2819; --navLine:#283222; --scrim:rgba(0,0,0,.6); color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 .pair{display:flex;gap:6px}.pair select{min-width:120px}
