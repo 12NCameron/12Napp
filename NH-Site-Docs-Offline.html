@@ -2347,6 +2347,11 @@ function renderSchedule(v){
   const w=doc?clone(doc):{id:wk,week:wk,days:{},notes:''};const pub=pubDays(w);
   const view=can?(w.days||{}):(pub||{});const names=staffNames();const t0=today(),si=shiftIdx();
   const changed=!!pub&&JSON.stringify(pub)!==JSON.stringify(w.days||{});
+  const ps=payStart(wk,k),pweeks=[ps,addDays(ps,7)];
+  const pdoc=id=>{const d=weekDoc(k,id);return d?clone(d):{id,week:id,days:{},notes:''}};
+  const pdocs=pweeks.map(id=>id===wk?w:pdoc(id));
+  const periodPub=pdocs.every(d=>pubDays(d)),periodSubmitted=pdocs.some(d=>d.submitted);
+  const periodChanged=pdocs.some(d=>{const p=pubDays(d);return !!p&&JSON.stringify(p)!==JSON.stringify(d.days||{})});
   const status=!doc?pill('Not started',''):w.submitted?pill('Waiting for approval','warn'):pub?(changed&&can?pill('Published · draft has changes','warn'):pill('Published','ok')):pill('Draft','');
   const dayLoad={};days.forEach(ds=>{const c={};for(let i=0;i<3;i++)((view[ds]||{})[i]||[]).filter(Boolean).forEach(n=>c[n]=(c[n]||0)+1);dayLoad[ds]=c});
   const weekH=can?hoursIn(k,wk,7):{};
@@ -2360,17 +2365,18 @@ function renderSchedule(v){
   const myReqs=recs('schedreq').filter(r=>r.site===k&&r.staff===me()).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
   const mine=me()?[0,1].flatMap(o=>weekDays(addDays(weekStart(t0),7*o))).filter(ds=>ds>=t0).flatMap(ds=>[0,1,2].filter(i=>schedFor(k,ds,i).includes(me())&&!(ds===t0&&i<si&&si!==2)).map(i=>`${dayName(ds)} ${fmtDate(ds)} · ${SHIFTS[i]}`)):[];
   const intro=!can?'This is the approved schedule. Talk to your supervisor about changes.'
-    :CAN_PUBLISH?'Build the week, then approve and publish it. Facilitators only see what you publish.'
-    :'Build the week as a draft, then submit it. A manager approves and publishes it before facilitators see it.';
+    :CAN_PUBLISH?'Build both weeks of the pay period, then approve and publish them together. Facilitators only see what you publish, and each scheduled staff member gets their shifts by email.'
+    :'Build both weeks of the pay period as a draft, then submit them. A manager approves and publishes them before facilitators see them.';
   v.innerHTML=`<h1>Schedule<span class="sopref">${esc(site().name)}</span></h1>
   <p class="sub">Two staff on every shift. ${intro}</p>
   <div class="toolbar"><button class="btn sm" type="button" id="wkPrev" aria-label="Previous week">◀</button><b>Week of ${esc(fmtDate(wk))}</b><button class="btn sm" type="button" id="wkNext" aria-label="Next week">▶</button>
    ${wk!==weekStart(t0)?'<button class="btn sm" type="button" id="wkNow">This week</button>':''}
+   <span class="meta" style="margin:0">Pay period ${esc(fmtDate(ps).replace(/, \d{4}$/,''))} – ${esc(fmtDate(addDays(ps,13)))} · week ${payWeekNo(wk,k)} of 2</span>
    ${can?status:''}${can&&w.submitted&&w.submittedBy?`<span class="meta" style="margin:0">Submitted by ${esc(w.submittedBy)}</span>`:''}${can&&pub&&w.publishedBy?`<span class="meta" style="margin:0">Published by ${esc(w.publishedBy)}</span>`:''}
    <span style="flex:1"></span>${can?`<button class="btn sm" type="button" id="wkCopy">Copy previous week</button>`:''}
-   ${can&&!CAN_PUBLISH&&!w.submitted?`<button class="btn sm pri" type="button" id="wkSubmit">Submit for approval</button>`:''}
+   ${can&&!CAN_PUBLISH&&!w.submitted?`<button class="btn sm pri" type="button" id="wkSubmit">Submit 2 weeks for approval</button>`:''}
    ${can&&!CAN_PUBLISH&&w.submitted?`<button class="btn sm" type="button" id="wkWithdraw">Withdraw submission</button>`:''}
-   ${CAN_PUBLISH&&can?`<button class="btn sm pri" type="button" id="wkPub">${pub&&!changed&&!w.submitted?'Published':'Approve &amp; publish'}</button>${pub?'<button class="btn sm" type="button" id="wkUnpub">Unpublish</button>':''}`:''}</div>
+   ${CAN_PUBLISH&&can?`<button class="btn sm pri" type="button" id="wkPub">${periodPub&&!periodChanged&&!periodSubmitted?'Published':'Approve &amp; publish 2 weeks'}</button>${pub?'<button class="btn sm" type="button" id="wkUnpub">Unpublish</button>':''}${pub&&MODE==='api'?'<button class="btn sm" type="button" id="wkMail">Email staff again</button>':''}`:''}</div>
   ${!can&&!pub?`<div class="card empty">The schedule for this week hasn't been published yet.</div>`:`
   <div class="tblwrap"><table style="min-width:760px"><thead><tr><th>Shift</th>${days.map(ds=>`<th style="${ds===t0?'background:var(--sun);color:var(--onSun)':''}">${dayName(ds)}<div style="font-weight:400;text-transform:none">${esc(fmtDate(ds).replace(/, \d{4}$/,''))}</div></th>`).join('')}</tr></thead><tbody>
    ${SHIFTS.map((sh,i)=>`<tr><td><b>${esc(sh.split(' ')[0])}</b><div class="meta" style="margin:0">${esc(sh.replace(/^\S+ /,''))}</div></td>${days.map(ds=>{const a=((view[ds]||{})[i]||[]).filter(Boolean);
@@ -2396,6 +2402,12 @@ function renderSchedule(v){
    <div class="card"><b>Notes for this week</b>${can?`<textarea id="wkNotes" aria-label="Notes for this week" style="width:100%;min-height:90px;margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel)">${esc(w.notes||'')}</textarea>`:`<p style="white-space:pre-wrap">${esc(pub?(w.notes||'—'):'—')}</p>`}</div></div>`;
   const who=()=>me()||MY_UID||'';
   const save=async(mut,msg)=>{const d=clone(w);mut(d);d.updatedAt=new Date().toISOString();d.updatedBy=who();try{await putSub(k,'schedule',d);if(msg)toast(msg)}catch(e){writeErr(e);render()}};
+  const savePeriod=async(mut,msg)=>{try{for(const src of pdocs){const d=clone(src);mut(d);d.updatedAt=new Date().toISOString();d.updatedBy=who();await putSub(k,'schedule',d)}if(msg)toast(msg);return true}catch(e){writeErr(e);render();return false}};
+  const mailStaff=async all=>{if(MODE!=='api'){toast('Schedule emails are sent from the installed NH Site Docs app.');return}
+    toast('Emailing staff…');let r;try{r=await API.run('emailSchedule',k,ps,!!all)}catch(e){toast('Published, but the emails could not be sent: '+(e.message||e),'err');return}
+    const li=(l,a)=>a.length?`<li><b>${l}:</b> ${esc(a.join(', '))}</li>`:'';
+    const any=r.sent.length+r.updated.length+r.cancelled.length;
+    await ask({title:any?'Schedule emailed':'No emails needed',cancel:'',ok:'OK',body:`Pay period ${esc(fmtDate(ps))} to ${esc(fmtDate(addDays(ps,13)))}.<ul style="margin:8px 0 0 18px;padding:0">${li('Emailed their shifts',r.sent)}${li('Emailed updated shifts',r.updated)}${li('Told they are no longer scheduled',r.cancelled)}${li('No change, not emailed',r.unchanged)}${li('No email on the Staff Roster',r.noEmail)}</ul>${r.noEmail.length?'<p class="meta" style="margin:8px 0 0">Add their email on the Staff Roster, then choose <b>Email staff again</b>.</p>':''}`})};
   $('#wkPrev').onclick=()=>{SCHED_WEEK=addDays(wk,-7);render()};$('#wkNext').onclick=()=>{SCHED_WEEK=addDays(wk,7);render()};
   const wn=$('#wkNow');if(wn)wn.onclick=()=>{SCHED_WEEK=weekStart(t0);render()};
   v.querySelectorAll('[data-sd]').forEach(el=>el.onchange=()=>{const ds=el.dataset.sd,i=+el.dataset.si,j=+el.dataset.sj;
@@ -2404,14 +2416,16 @@ function renderSchedule(v){
   const wc=$('#wkCopy');if(wc)wc.onclick=async()=>{const prev=weekDoc(k,addDays(wk,-7));if(!prev)return toast('There is no schedule for the previous week.','err');
     if(doc&&Object.keys(doc.days||{}).length&&!await ask({title:'Replace this week\'s draft?',body:'This week already has shifts filled in. Copy the previous week over them?',ok:'Copy'}))return;
     save(d=>{d.days={};weekDays(prev.week).forEach((ds,n)=>{if((prev.days||{})[ds])d.days[addDays(wk,n)]=clone(prev.days[ds])})},'Copied the previous week into the draft')};
-  const gaps=()=>days.reduce((g,ds)=>g+[0,1,2].filter(i=>(((w.days||{})[ds]||{})[i]||[]).filter(Boolean).length<2).length,0);
+  const gaps=()=>pdocs.reduce((g,d)=>g+weekDays(d.week||d.id).reduce((n,ds)=>n+[0,1,2].filter(i=>(((d.days||{})[ds]||{})[i]||[]).filter(Boolean).length<2).length,0),0);
   const ws=$('#wkSubmit');if(ws)ws.onclick=async()=>{const g=gaps();if(g&&!await ask({title:'Submit with gaps?',body:`${g} shift${g>1?'s have':' has'} fewer than 2 staff.`,ok:'Submit anyway'}))return;
-    save(d=>{d.submitted=true;d.submittedBy=who();d.submittedAt=new Date().toISOString()},'Sent to a manager for approval')};
-  const ww=$('#wkWithdraw');if(ww)ww.onclick=()=>save(d=>{d.submitted=false},'Submission withdrawn');
-  const wp=$('#wkPub');if(wp)wp.onclick=async()=>{const g=gaps();if(g&&!await ask({title:'Publish with gaps?',body:`${g} shift${g>1?'s have':' has'} fewer than 2 staff.`,ok:'Publish anyway'}))return;
-    save(d=>{d.publishedDays=clone(d.days||{});d.published=true;d.publishedAt=new Date().toISOString();d.publishedBy=who();d.submitted=false},'Schedule approved and published')};
-  const wu=$('#wkUnpub');if(wu)wu.onclick=async()=>{if(!await ask({title:'Unpublish this week?',body:'Facilitators will no longer see it until it is published again. The draft is kept.',ok:'Unpublish'}))return;
-    save(d=>{d.publishedDays=null;d.published=false},'Schedule unpublished')};
+    savePeriod(d=>{d.submitted=true;d.submittedBy=who();d.submittedAt=new Date().toISOString()},'Both weeks sent to a manager for approval')};
+  const ww=$('#wkWithdraw');if(ww)ww.onclick=()=>savePeriod(d=>{d.submitted=false},'Submission withdrawn');
+  const wp=$('#wkPub');if(wp)wp.onclick=async()=>{const g=gaps();
+    if(!await ask({title:'Publish both weeks?',body:`Pay period ${esc(fmtDate(ps))} to ${esc(fmtDate(addDays(ps,13)))}.${g?` <b>${g} shift${g>1?'s have':' has'} fewer than 2 staff.</b>`:''} Facilitators will see the schedule${MODE==='api'?', and each scheduled staff member is emailed their shifts (if they were emailed before, only when their shifts changed)':''}.`,ok:g?'Publish anyway':'Publish'}))return;
+    if(await savePeriod(d=>{d.publishedDays=clone(d.days||{});d.published=true;d.publishedAt=new Date().toISOString();d.publishedBy=who();d.submitted=false},'Both weeks approved and published'))await mailStaff(false)};
+  const wu=$('#wkUnpub');if(wu)wu.onclick=async()=>{if(!await ask({title:'Unpublish this pay period?',body:'Facilitators will no longer see either week until they are published again. The drafts are kept. No emails are sent.',ok:'Unpublish'}))return;
+    savePeriod(d=>{d.publishedDays=null;d.published=false},'Schedule unpublished')};
+  const wm=$('#wkMail');if(wm)wm.onclick=async()=>{if(await ask({title:'Email the schedule again?',body:`Everyone scheduled in the pay period ${esc(fmtDate(ps))} to ${esc(fmtDate(addDays(ps,13)))} is emailed their published shifts again, even if nothing changed.`,ok:'Send'}))mailStaff(true)};
   const nt=$('#wkNotes');if(nt)nt.onchange=()=>save(d=>{d.notes=nt.value});
   const sr=$('#schedReq');if(sr)sr.onclick=()=>openForm('schedreq',null,{staff:me()});
   const mp=$('#myPref');if(mp)mp.onclick=()=>openPref(me())}

@@ -322,6 +322,100 @@ function checkEscalation_(u, c, id, data) {
   var old = readRecord_(c, id, data) || {};
   if ((old.decision || 'Pending') !== (data.decision || 'Pending')) need_(u, 'Manager', 'Only managers record the Program Review decision.');
 }
+/* ---------------- Schedule emails: when a manager publishes a two-week pay period, each scheduled staff member
+   gets their shifts by email (to the address on the Staff Roster), one line per shift:
+   "Monday, December the 1st, Morning shift (08:00–16:00), 2026 with Sam Lee".
+   Republishing only emails people whose shifts changed. Emails come from the account that owns the script. */
+var MAIL_SHIFTS = ['Morning shift (08:00–16:00)', 'Evening shift (16:00–00:00)', 'Overnight shift (00:00–08:00)'];
+var MAIL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var MAIL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function ymd_(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : null; }
+function ymdStr_(d) { return d.toISOString().slice(0, 10); }
+function addDaysStr_(s, n) { var d = ymd_(s); d.setUTCDate(d.getUTCDate() + n); return ymdStr_(d); }
+function ordinal_(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); }
+function shiftLine_(ds, i, partner) {
+  var d = ymd_(ds), prev = ymd_(addDaysStr_(ds, -1));
+  var shift = i === 2 ? MAIL_SHIFTS[2].replace(')', ', the night of ' + MAIL_DAYS[prev.getUTCDay()] + ' into ' + MAIL_DAYS[d.getUTCDay()] + ')') : MAIL_SHIFTS[i];
+  return MAIL_DAYS[d.getUTCDay()] + ', ' + MAIL_MONTHS[d.getUTCMonth()] + ' the ' + ordinal_(d.getUTCDate()) + ', ' + shift + ', ' + d.getUTCFullYear() +
+    ' with ' + (partner || 'no shift partner assigned yet');
+}
+/** Every live record of a collection (the site's file, then entries still in the central sheet). */
+function allRecs_(c, site) {
+  var out = {}, books = [];
+  var b = siteBook_(site, false); if (b) books.push(b);
+  books.push(central_());
+  books.forEach(function (ss) {
+    var sh = ss.getSheetByName(tabName_(c));
+    if (!sh || sh.getLastRow() < 2) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
+      if (String(r[0]) !== c || out[r[1]]) return;
+      if (r[3] === true || String(r[3]).toUpperCase() === 'TRUE') { out[r[1]] = null; return; }
+      try { out[r[1]] = JSON.parse(r[4]); } catch (e) {}
+    });
+  });
+  return Object.keys(out).map(function (k) { return out[k]; }).filter(Boolean);
+}
+function pubDays_(w) { return w ? (w.publishedDays || (w.published && !('publishedDays' in w) ? w.days : null)) : null; }
+/** Emails each staff member their published shifts for the 14 days from `from` (a pay period start). */
+function emailSchedule(site, from, resendAll) {
+  var u = user_();
+  need_(u, 'Manager', 'Only managers send the schedule to staff.');
+  var cfg = readConfig_();
+  if (!cfg || !cfg.sites || !cfg.sites[site]) throw new Error('DENIED: Unknown site.');
+  if (!siteOk_(allowedIds_(u), site)) throw new Error('DENIED: Your account is not set up for that site.');
+  if (!ymd_(from)) throw new Error('DENIED: Unknown pay period.');
+  var siteName = siteName_(site, cfg), to = addDaysStr_(from, 13);
+  var weeks = allRecs_('sites/' + site + '/schedule', site);
+  var shifts = {}; // name -> [{ds, i, partner}]
+  for (var n = 0; n < 14; n++) {
+    var ds = addDaysStr_(from, n), sun = addDaysStr_(ds, -ymd_(ds).getUTCDay());
+    var own = weeks.filter(function (w) { return w.id === sun; })[0];
+    var order = [own].concat(weeks.filter(function (w) { return w !== own; }));
+    var day = null;
+    for (var j = 0; j < order.length; j++) { var pd = pubDays_(order[j]); if (pd && pd[ds]) { day = pd[ds]; break; } }
+    if (!day) continue;
+    for (var i = 0; i < 3; i++) {
+      var pair = (day[i] || []).filter(String);
+      pair.forEach(function (name, k) { (shifts[name] = shifts[name] || []).push({ ds: ds, i: i, partner: pair[1 - k] || '' }); });
+    }
+  }
+  var staff = {};
+  allRecs_('sites/' + site + '/staff', site).forEach(function (s) { if (s.name) staff[s.name] = s; });
+  var key = 'schedmail|' + site + '|' + from, props = PropertiesService.getScriptProperties();
+  var before = {}; try { before = JSON.parse(props.getProperty(key) || '{}'); } catch (e) {}
+  var after = {}, res = { sent: [], updated: [], cancelled: [], unchanged: [], noEmail: [], from: from, to: to };
+  var period = MAIL_MONTHS[ymd_(from).getUTCMonth()] + ' ' + ymd_(from).getUTCDate() + ' – ' + MAIL_MONTHS[ymd_(to).getUTCMonth()] + ' ' + ymd_(to).getUTCDate() + ', ' + ymd_(to).getUTCFullYear();
+  var names = Object.keys(shifts).concat(Object.keys(before).filter(function (nm) { return !shifts[nm]; }));
+  var quota = MailApp.getRemainingDailyQuota();
+  names.forEach(function (name) {
+    var list = (shifts[name] || []).sort(function (a, b) { return a.ds < b.ds ? -1 : a.ds > b.ds ? 1 : a.i - b.i; });
+    var lines = list.map(function (x) { return shiftLine_(x.ds, x.i, x.partner); });
+    var hash = lines.join('\n');
+    var email = String((staff[name] && staff[name].email) || '').trim();
+    if (lines.length) after[name] = hash;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { if (lines.length) res.noEmail.push(name); return; }
+    if (!resendAll && before[name] === hash) { res.unchanged.push(name); return; }
+    if (!lines.length && !before[name]) return;
+    if (quota < 1) throw new Error('DENIED: The daily email limit is reached. Try again tomorrow; nothing else was sent.');
+    var first = String(name).split(' ')[0];
+    var changed = before[name] !== undefined;
+    var subject = (lines.length ? (changed ? 'Updated schedule: ' : 'Your schedule: ') : 'Schedule change: ') + siteName + ', ' + period;
+    var intro = lines.length
+      ? (changed ? 'Your shifts at ' + siteName + ' for ' + period + ' have changed. Here is your updated schedule:' : 'Here are your shifts at ' + siteName + ' for ' + period + ':')
+      : 'You are no longer scheduled at ' + siteName + ' for ' + period + '.';
+    var body = 'Hi ' + first + ',\n\n' + intro + '\n\n' + lines.map(function (l) { return '• ' + l; }).join('\n') + (lines.length ? '\n\n' : '') +
+      'Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Shift → Schedule).\n\nNH Site Docs · ' + siteName;
+    var html = '<p>Hi ' + esc_(first) + ',</p><p>' + esc_(intro) + '</p>' + (lines.length ? '<ul>' + lines.map(function (l) { return '<li>' + esc_(l) + '</li>'; }).join('') + '</ul>' : '') +
+      '<p>Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Shift → Schedule).</p><p style="color:#777">NH Site Docs · ' + esc_(siteName) + '</p>';
+    MailApp.sendEmail({ to: email, subject: subject, body: body, htmlBody: html, name: 'NH Site Docs – ' + siteName, replyTo: u.email });
+    quota--;
+    (lines.length ? (changed ? res.updated : res.sent) : res.cancelled).push(name);
+  });
+  props.setProperty(key, JSON.stringify(after));
+  return res;
+}
+function esc_(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
 /* Supervisors build drafts and submit them; publishing (what facilitators see) needs a Manager. */
 var PUBLISH_FIELDS = ['publishedDays', 'publishedAt', 'publishedBy', 'published'];
 function checkScheduleChange_(u, c, id, data) {
@@ -1100,4 +1194,4 @@ function child_(parent, name) {
 
 /* Functions the app may call (doPost). */
 var API_ = { whoami: whoami, changes: changes, put: put, remove: remove, archiveMove: archiveMove, archiveRestore: archiveRestore, archiveQuery: archiveQuery,
-  devices: devices, registerDevice: registerDevice, revokeDevice: revokeDevice };
+  devices: devices, registerDevice: registerDevice, revokeDevice: revokeDevice, emailSchedule: emailSchedule };
