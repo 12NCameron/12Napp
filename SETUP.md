@@ -186,6 +186,7 @@ The app's menu links to the Staff Portal (you can change the link under **Sites 
   - Units can be marked **Out of service**.
 - **Staff:** **Active**, **On leave** or **Former staff** (has left the site). Former staff can be restored.
 - **Schedule** (Shift → Schedule): managers and supervisors fill in two staff for each Day, Evening and Night shift, week by week. **Copy previous week** starts a new week as a draft, and **Publish** makes it visible to staff. The dashboard warns about shifts with fewer than 2 staff in the coming week, and **Use schedule** fills in "On shift" from the published schedule.
+- **Visiting staff** (casuals, people pulled from another site): in **On shift**, choose **+ Someone from another site…** and enter their name and usual site. They can be picked as on shift and sign entries for that shift only, and are never added to the roster or schedule. Next shift they drop off the lists again.
 - **Formal reports:** each incident report, wellness check, work order and handoff gets its own Google Doc within about 5 minutes.
   - Edits update the same Doc.
   - Deleting an entry marks its Doc as deleted rather than removing it.

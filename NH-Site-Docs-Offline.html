@@ -414,6 +414,10 @@ function staffOf(k){const s=S().sites[k]||{};if((STAFF[k]||[]).length||!Array.is
 const pplOf=k=>PPL[k]||[];
 const isCleaner=s=>/clean/i.test(s.role||'');
 const staffNames=()=>staffOf(curSite()).filter(s=>s.status==='Active'&&s.name&&!isCleaner(s)).map(s=>s.name); /* cleaners don't staff shifts or sign logs */
+/* Visiting staff (casuals, people pulled from another site): listed for one shift only, stored with that shift's checks. */
+const visitors=()=>{const v=CHECKS['visit_'+shiftIdx()];return Array.isArray(v)?v.filter(x=>x&&x.name):[]};
+const visitorOf=n=>visitors().find(x=>x.name===n);
+const shiftNames=()=>{const st=staffNames();return [...st,...visitors().map(x=>x.name).filter(n=>!st.includes(n))]};
 const personById=(id,k=curSite())=>pplOf(k).find(p=>p.id===id);
 const me=()=>(PREF.meBy||{})[curSite()]||'';
 /* Two staff work each shift. The pair is shared (stored with today's shift checks) so every device sees who is on. */
@@ -603,7 +607,7 @@ const tpGoalFields=()=>TP_AREAS.flatMap(([key,name,ready,help])=>{const sh=r=>(r
   {t:'info',full:1,show:sh,html:()=>`<b>Ready can look like:</b> ${esc(ready)}<br><b>Ways staff help:</b> ${esc(help)}`},
   {k:`g_${key}_goal`,l:`${name}: goal`,t:'textarea',full:1,show:sh,req:sh,hint:'In the participant\'s own words.'},
   {k:`g_${key}_step`,l:`${name}: first step`,t:'text',show:sh,req:sh},
-  {k:`g_${key}_who`,l:`${name}: who helps`,t:'text',show:sh,list:()=>['The participant','Key staff','Any staff on shift','Case management partner',...staffNames()]},
+  {k:`g_${key}_who`,l:`${name}: who helps`,t:'text',show:sh,list:()=>['The participant','Key staff','Any staff on shift','Case management partner',...shiftNames()]},
   {k:`g_${key}_by`,l:`${name}: by when`,t:'date',show:sh}]});
 const tpActive=()=>siteRecs('tplan').filter(r=>(r.status||'Active')==='Active');
 const tpCheckins=r=>siteRecs('notes').filter(n=>n.type==='Weekly Check-in'&&(n.participantPid&&r.unitPid?n.participantPid===r.unitPid:String(n.participant)===String(r.unit))).map(n=>n.date).filter(Boolean).sort();
@@ -658,7 +662,7 @@ notes:{title:'Shift Notes',nav:'Shift Notes',sheet:'Notes Data',sop:'Guide · No
    hint:'Describe what you observed, e.g. “Participant declined room cleaning assistance.” Attribute second-hand information to its source. Quote exact words only when they matter to the response. Leave out guesses, diagnoses and unrelated personal details.'},
   {k:'reporter',l:'Reporter',t:'staff',def:D.me,req:1},
   {k:'followUp',l:'Open follow-up?',t:'seg',o:['No','Yes'],def:'No'},
-  {k:'followUpWho',l:'Who will act',t:'text',list:()=>['Incoming shift','Day shift','Evening shift','Night shift','Site Supervisor','Manager','Maintenance (C&M)','Case Management',...staffNames()],show:r=>r.followUp==='Yes',req:r=>r.followUp==='Yes'},
+  {k:'followUpWho',l:'Who will act',t:'text',list:()=>['Incoming shift','Day shift','Evening shift','Night shift','Site Supervisor','Manager','Maintenance (C&M)','Case Management',...shiftNames()],show:r=>r.followUp==='Yes',req:r=>r.followUp==='Yes'},
   {k:'followUpBy',l:'By when',t:'datetime-local',show:r=>r.followUp==='Yes',req:r=>r.followUp==='Yes'},
   {k:'followUpDetails',l:'What they need to do',t:'textarea',full:1,show:r=>r.followUp==='Yes',req:r=>r.followUp==='Yes',ph:'e.g. Check the repair status and update the participant.'},
   {k:'followUpStatus',l:'Follow-up status',t:'seg',o:['Open','Resolved'],def:'Open',show:r=>r.followUp==='Yes'},
@@ -1440,7 +1444,7 @@ function intakeAge(r){if(['Admitted','Closed'].includes(r.status))return'';const
 function ask({title,body='',ok='OK',cancel='Cancel',danger=false,fields=[]}){
   return new Promise(res=>{
     const d=document.createElement('div');d.className='dlg';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
-    d.innerHTML=`<div class="box"><h3>${esc(title)}</h3>${body?`<p>${body}</p>`:''}${fields.map((f,i)=>`<div class="fld"><label for="dq${i}">${esc(f.l)}</label>${f.multi?`<div id="dq${i}" role="group" aria-label="${esc(f.l)}" style="display:flex;flex-wrap:wrap;gap:6px">${f.multi.map(o=>`<label class="chip" style="cursor:pointer"><input type="checkbox" value="${esc(o)}" ${(f.v||[]).includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}</div>`:f.o?`<select id="dq${i}">${f.o.map(o=>`<option ${o===f.v?'selected':''}>${esc(o)}</option>`).join('')}</select>`:f.t==='textarea'?`<textarea id="dq${i}" style="width:100%;min-height:70px">${esc(f.v??'')}</textarea>`:`<input id="dq${i}" type="${f.t||'text'}" value="${esc(f.v??'')}">`}</div>`).join('')}
+    d.innerHTML=`<div class="box"><h3>${esc(title)}</h3>${body?`<p>${body}</p>`:''}${fields.map((f,i)=>`<div class="fld"><label for="dq${i}">${esc(f.l)}</label>${f.multi?`<div id="dq${i}" role="group" aria-label="${esc(f.l)}" style="display:flex;flex-wrap:wrap;gap:6px">${f.multi.map(o=>`<label class="chip" style="cursor:pointer"><input type="checkbox" value="${esc(o)}" ${(f.v||[]).includes(o)?'checked':''}> ${esc(o)}</label>`).join('')}</div>`:f.o?`<select id="dq${i}">${f.o.map(o=>`<option ${o===f.v?'selected':''}>${esc(o)}</option>`).join('')}</select>`:f.t==='textarea'?`<textarea id="dq${i}" style="width:100%;min-height:70px">${esc(f.v??'')}</textarea>`:`<input id="dq${i}" type="${f.t||'text'}" value="${esc(f.v??'')}"${f.list?` list="dql${i}" autocomplete="off"`:''}>${f.list?`<datalist id="dql${i}">${f.list.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`}</div>`).join('')}
       <div class="acts">${cancel?`<button class="btn" data-a="no" type="button">${esc(cancel)}</button>`:''}<button class="btn ${danger?'dangerfill':'pri'}" data-a="ok" type="button">${esc(ok)}</button></div></div>`;
     const done=v=>{d.remove();res(v)};
     d.onclick=e=>{const a=e.target.dataset.a;if(a==='no'||e.target===d)done(null);if(a==='ok'){const vals=fields.map((f,i)=>f.multi?[...$('#dq'+i,d).querySelectorAll('input:checked')].map(x=>x.value):$('#dq'+i,d).value);const empty=v=>Array.isArray(v)?!v.length:!String(v).trim();if(fields.some((f,i)=>f.req&&empty(vals[i]))){toast('Please fill in '+fields.find((f,i)=>f.req&&empty(vals[i])).l,'err');return}done(fields.length?vals:true)}};
@@ -1487,15 +1491,28 @@ function renderHeader(){
   const vis=visibleSites();const list=vis.includes(curSite())?vis:[curSite(),...vis];
   $('#siteSel').innerHTML=list.filter(k=>S().sites[k]).map(k=>{const s=S().sites[k];return `<option value="${esc(k)}" ${k===curSite()?'selected':''}>${esc(s.name)}${s.status==='Archived'?' (closed)':''}</option>`}).join('');
   $('#siteSel').disabled=list.length<=1;$('#siteSel').title=ALLOWED_RAW&&list.length<=1?'This account is set to this site':'';
-  const st=staffNames();const [p1,p2]=pair2();
-  const opts=(sel,list)=>list.map(n=>`<option ${n===sel?'selected':''}>${esc(n)}</option>`).join('')+(sel&&!list.includes(sel)?`<option selected>${esc(sel)}</option>`:'');
-  $('#on1').innerHTML=`<option value="">${st.length?'— staff 1 —':'— add staff —'}</option>`+opts(p1,st);
-  $('#on2').innerHTML=`<option value="">— staff 2 —</option>`+opts(p2,st);
+  const st=shiftNames();const [p1,p2]=pair2();
+  const lab=n=>{const x=visitorOf(n);return x&&!staffNames().includes(n)?`${n} (${x.from||'visiting'})`:n};
+  const opts=(sel,list)=>list.map(n=>`<option value="${esc(n)}" ${n===sel?'selected':''}>${esc(lab(n))}</option>`).join('')+(sel&&!list.includes(sel)?`<option selected>${esc(sel)}</option>`:'');
+  const add=CAN_WRITE?'<option value="__visit">+ Someone from another site…</option>':'';
+  $('#on1').innerHTML=`<option value="">${st.length?'— staff 1 —':'— add staff —'}</option>`+opts(p1,st)+add;
+  $('#on2').innerHTML=`<option value="">— staff 2 —</option>`+opts(p2,st)+add;
   $('#on1').disabled=$('#on2').disabled=!CAN_WRITE;
   const who=pair().length?pair():st;$('#meSel').innerHTML=`<option value="">— who is logging? —</option>`+opts(me(),who);
   $('#shiftPill').textContent=shiftFor();const rp=$('#rolePill');if(rp){rp.hidden=!SHARED;rp.textContent=ROLE}updateSync()}
 $('#siteSel').onchange=e=>{PREF.site=e.target.value;SHOW_CLOSED=false;savePref();subscribeSite();render()};
-async function setPair(i,v){const p=pair2();p[i]=v;if(p[0]&&p[0]===p[1]){toast('Pick two different people for the shift.','err');renderHeader();return}
+async function addVisitor(i){
+  const others=Object.keys(S().sites).filter(k=>k!==curSite());
+  const known=[...new Set(others.flatMap(k=>staffOf(k).filter(s=>s.status==='Active'&&s.name&&!isCleaner(s)).map(s=>s.name)))].filter(n=>!staffNames().includes(n)).sort();
+  const froms=[...others.map(k=>S().sites[k].name),'Casual','Other'];
+  const a=await ask({title:'Someone from another site',body:`For a casual or someone pulled in for this shift. They can be picked as on shift and sign entries until the shift ends, without being added to ${esc(site().name)}'s roster or schedule.`,ok:'Add to this shift',
+    fields:[{l:'Their name',v:'',req:1,list:known},{l:'Usual site',o:froms,v:froms[0]}]});
+  if(!a){renderHeader();return}
+  const name=String(a[0]).trim().replace(/\s+/g,' ').slice(0,60);
+  if(!name){renderHeader();return}
+  if(!staffNames().includes(name)){const v=visitors().filter(x=>x.name!==name);v.push({name,from:a[1],by:me()||'',at:new Date().toISOString()});CHECKS=Object.assign({},CHECKS,{['visit_'+shiftIdx()]:v,date:today(),site:curSite()})}
+  await setPair(i,name)}
+async function setPair(i,v){if(v==='__visit')return addVisitor(i);const p=pair2();p[i]=v;if(p[0]&&p[0]===p[1]){toast('Pick two different people for the shift.','err');renderHeader();return}
   CHECKS=Object.assign({},CHECKS,{['staff_'+shiftIdx()]:p,date:today(),site:curSite()});
   if(v&&!me()){PREF.meBy=PREF.meBy||{};PREF.meBy[curSite()]=v;savePref()}
   try{await putChecks();toast(`On shift: ${pair().join(' & ')||'nobody'}`)}catch(e){writeErr(e)}}
@@ -1581,7 +1598,7 @@ function openForm(m,id,preset){
   buildFields();const f=sc.querySelector('.fgrid input,.fgrid select,.fgrid textarea,.fgrid button');if(f)f.focus({preventScroll:true})}
 function closeForm(){const s=$('#scrim');if(s)s.remove();draft=null}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#scrim')&&!$('.dlg'))closeForm()});
-const staffOpts=sel=>{const st=staffNames();return `<option value=""></option>`+st.map(n=>`<option ${n===sel?'selected':''}>${esc(n)}</option>`).join('')+(sel&&!st.includes(sel)?`<option selected>${esc(sel)}</option>`:'')};
+const staffOpts=sel=>{const st=shiftNames();return `<option value=""></option>`+st.map(n=>`<option ${n===sel?'selected':''}>${esc(n)}</option>`).join('')+(sel&&!st.includes(sel)?`<option selected>${esc(sel)}</option>`:'')};
 const unitOpts=(sel,extras)=>`<option value=""></option>`+(extras||[]).map(x=>`<option value="${esc(x)}" ${x===sel?'selected':''}>${esc(x)}</option>`).join('')+units().map(u=>`<option value="${u.no}" ${String(u.no)===String(sel)?'selected':''}>${esc(unitLabel(u.no))}${u.status!=='Occupied'?' ('+esc(u.status)+')':''}</option>`).join('');
 function buildFields(){
   const g=$('#fgrid');const mod=M[draftMod];let h='';
