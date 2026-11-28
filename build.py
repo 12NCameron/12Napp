@@ -37,7 +37,7 @@ print('Wrote NH-Site-Docs-Offline.html')
 # ---------- the installable app ----------
 app_head = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-            '<meta name="theme-color" content="#3a4a34">\n'
+            '<meta name="theme-color" content="#433f6b">\n'
             '<meta name="mobile-web-app-capable" content="yes">\n'
             '<meta name="apple-mobile-web-app-capable" content="yes">\n'
             '<meta name="apple-mobile-web-app-title" content="NH Site Docs">\n'
@@ -71,7 +71,7 @@ manifest = {
     "display": "standalone",
     "orientation": "any",
     "background_color": "#f8f4e9",
-    "theme_color": "#3a4a34",
+    "theme_color": "#433f6b",
     "icons": [
         {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
         {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},

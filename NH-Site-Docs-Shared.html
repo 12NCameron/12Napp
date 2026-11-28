@@ -2,29 +2,29 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Layout: deep-blue side nav (12 Neighbours brand) + cream working area; drawer forms slide in from the right.
-   Colours match the 12N Staff Portal: dark olive #3a4a34, portal yellow #f8c84a, action green #3d6b16, safety rust #c2410c, warm off-white. */
+   Colours blend the 12N website (navy #433f6b, mint #dcebe6, cream #fbf5ea, brown headings #5a2812) with the Staff Portal (yellow #f8c84a, action green #3d6b16, safety rust #c2410c). */
 :root{
-  --bg:#f3f3ec; --panel:#ffffff; --panel2:#fdfaeb; --ink:#1f2a1a; --ink2:#4b5644; --ink3:#727b69; --line:#e2e0d0; --line2:#efeee2;
+  --bg:#fbf5ea; --panel:#ffffff; --panel2:#f1f7f4; --top:#dcebe6; --head:#5a2812; --ink:#1f2a1a; --ink2:#4b5644; --ink3:#727b69; --line:#e2e0d0; --line2:#efeee2;
   --brand:#3d6b16; --brand2:#4d8020; --brandSoft:#e8f0dc; --onBrand:#ffffff; --accent:#c2410c; --accentSoft:#fdf0e6; --sun:#f8c84a; --onSun:#2b3a24;
   --ok:#2f7a2f; --okSoft:#e4f1df; --warn:#9a5c08; --warnSoft:#fbf0dc; --bad:#b23a32; --badSoft:#fbe5e2;
   --info:#355f9c; --infoSoft:#e5edf8; --purple:#5046c8; --purpleSoft:#ecebfb; --pink:#b03a6e; --pinkSoft:#fbe6ef;
   --infoInk:#22406b; --warnInk:#6b4306;
-  --nav:#3a4a34; --navInk:#f5f3e6; --navMuted:#c5ccb8; --navHover:#4a5c42; --navLine:#4f6047; --scrim:rgba(20,28,16,.45);
+  --nav:#433f6b; --navInk:#f4f2ff; --navMuted:#bdb9de; --navHover:#545081; --navLine:#58547f; --scrim:rgba(24,22,48,.45);
   --r:12px; --sh:0 1px 2px rgba(40,50,30,.06),0 4px 14px rgba(40,50,30,.07);
   --font:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#141a12; --panel:#1c2419; --panel2:#232d1f; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
+  --bg:#16150f; --panel:#201f19; --panel2:#1d2724; --top:#1a2421; --head:#ecc9a6; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
   --brand:#9ccc6a; --brand2:#b4dc88; --brandSoft:#2a3a1e; --onBrand:#142010; --accent:#f39a6a; --accentSoft:#3d2418; --sun:#f8c84a; --onSun:#2b3a24;
   --ok:#6cc287; --okSoft:#1d3324; --warn:#e0a84a; --warnSoft:#3a2c14; --bad:#ef7b72; --badSoft:#3d1f1c;
   --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#aaa4f2; --purpleSoft:#25233f; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
-  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#10160e; --navHover:#1e2819; --navLine:#283222; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
+  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#17152b; --navHover:#25223f; --navLine:#2c2948; --scrim:rgba(0,0,0,.6); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#141a12; --panel:#1c2419; --panel2:#232d1f; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
+  --bg:#16150f; --panel:#201f19; --panel2:#1d2724; --top:#1a2421; --head:#ecc9a6; --ink:#eef0e6; --ink2:#c7cdb9; --ink3:#9aa28c; --line:#36412f; --line2:#2a3326;
   --brand:#9ccc6a; --brand2:#b4dc88; --brandSoft:#2a3a1e; --onBrand:#142010; --accent:#f39a6a; --accentSoft:#3d2418; --sun:#f8c84a; --onSun:#2b3a24;
   --ok:#6cc287; --okSoft:#1d3324; --warn:#e0a84a; --warnSoft:#3a2c14; --bad:#ef7b72; --badSoft:#3d1f1c;
   --info:#8fb2ea; --infoSoft:#1e2a3d; --purple:#aaa4f2; --purpleSoft:#25233f; --pink:#ec8fb6; --pinkSoft:#3b1f2c;
-  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#10160e; --navHover:#1e2819; --navLine:#283222; --scrim:rgba(0,0,0,.6); color-scheme:dark}
+  --infoInk:#bcd0f2; --warnInk:#f0cf96; --nav:#17152b; --navHover:#25223f; --navLine:#2c2948; --scrim:rgba(0,0,0,.6); color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 .pair{display:flex;gap:6px}.pair select{min-width:120px}
@@ -44,7 +44,7 @@ nav.side{background:var(--nav);color:var(--navInk);padding:14px 10px;position:st
 .nitem:hover{background:var(--navHover)}.nitem.on{background:var(--sun);color:var(--onSun);font-weight:600}
 .nitem .cnt{background:var(--bad);color:#fff;border-radius:10px;font-size:11px;padding:0 6px;min-width:18px;text-align:center}
 main{min-width:0}
-header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-end;padding-block:10px;padding-left:max(22px,env(safe-area-inset-left,0px));padding-right:max(22px,env(safe-area-inset-right,0px));flex-wrap:wrap}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--top);border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-end;padding-block:10px;padding-left:max(22px,env(safe-area-inset-left,0px));padding-right:max(22px,env(safe-area-inset-right,0px));flex-wrap:wrap}
 header.top .menu{display:none}
 .tsel{display:flex;flex-direction:column;font-size:11px;color:var(--ink3);min-width:0}
 .tsel select{font-size:14px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-width:150px;max-width:100%}
@@ -53,7 +53,7 @@ header.top .menu{display:none}
 .syncpill i{width:8px;height:8px;border-radius:50%;background:var(--ink3);display:inline-block}
 .syncpill.live i{background:var(--ok)}.syncpill.warn i{background:var(--warn)}
 .wrap{padding-block:20px 60px;padding-left:max(22px,env(safe-area-inset-left,0px));padding-right:max(22px,env(safe-area-inset-right,0px));max-width:1280px}
-h1{font-size:22px;margin:0 0 2px;text-wrap:balance}
+h1{font-size:22px;margin:0 0 2px;text-wrap:balance;color:var(--head)}
 .sub{color:var(--ink2);margin:0 0 16px;font-size:14px;max-width:78ch}
 .sopref{display:inline-block;font-size:11px;background:var(--brandSoft);color:var(--brand);padding:1px 8px;border-radius:10px;margin-left:6px;vertical-align:middle;font-weight:600}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:16px;min-width:0}
