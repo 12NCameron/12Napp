@@ -195,8 +195,16 @@ function devStatus_(r) {
 function deviceRows_() {
   var sh = central_().getSheetByName('Devices');
   if (!sh || sh.getLastRow() < 2) return [];
+  // The Site column holds the site's ID; a site name typed by hand (e.g. "Site 3") is matched to its ID.
+  var cfg = readConfig_(), sites = (cfg && cfg.sites) || {};
+  var siteId = function (v) {
+    v = String(v || '').trim(); if (!v || sites[v]) return v;
+    var ks = Object.keys(sites);
+    for (var j = 0; j < ks.length; j++) if (ks[j].toLowerCase() === v.toLowerCase() || String(sites[ks[j]].name || '').trim().toLowerCase() === v.toLowerCase()) return ks[j];
+    return v;
+  };
   return sh.getRange(2, 1, sh.getLastRow() - 1, DEV_COLS.length).getValues().map(function (r, i) {
-    return { row: i + 2, id: String(r[0]).trim(), code: String(r[1]), site: String(r[2]).trim(), name: String(r[3]), status: devStatus_(r), requestedBy: String(r[5]),
+    return { row: i + 2, id: String(r[0]).trim(), code: String(r[1]), site: siteId(r[2]), name: String(r[3]), status: devStatus_(r), requestedBy: String(r[5]),
       requested: devDate_(r[6]), approvedBy: String(r[7]), approved: devDate_(r[8]), lastSeen: devDate_(r[9]) };
   });
 }
