@@ -422,9 +422,9 @@ function emailSchedule(site, from, resendAll) {
       ? (changed ? 'Your shifts at ' + siteName + ' for ' + period + ' have changed. Here is your updated schedule:' : 'Here are your shifts at ' + siteName + ' for ' + period + ':')
       : 'You are no longer scheduled at ' + siteName + ' for ' + period + '.';
     var body = 'Hi ' + first + ',\n\n' + intro + '\n\n' + lines.map(function (l) { return '• ' + l; }).join('\n') + (lines.length ? '\n\n' : '') +
-      'Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Shift → Schedule).\n\nNH Site Docs · ' + siteName;
+      'Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Schedule in the menu).\n\nNH Site Docs · ' + siteName;
     var html = '<p>Hi ' + esc_(first) + ',</p><p>' + esc_(intro) + '</p>' + (lines.length ? '<ul>' + lines.map(function (l) { return '<li>' + esc_(l) + '</li>'; }).join('') + '</ul>' : '') +
-      '<p>Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Shift → Schedule).</p><p style="color:#777">NH Site Docs · ' + esc_(siteName) + '</p>';
+      '<p>Talk to your supervisor or manager about any changes. You can also see the schedule in NH Site Docs (Schedule in the menu).</p><p style="color:#777">NH Site Docs · ' + esc_(siteName) + '</p>';
     MailApp.sendEmail({ to: email, subject: subject, body: body, htmlBody: html, name: 'NH Site Docs – ' + siteName, replyTo: u.email });
     quota--;
     (lines.length ? (changed ? res.updated : res.sent) : res.cancelled).push(name);

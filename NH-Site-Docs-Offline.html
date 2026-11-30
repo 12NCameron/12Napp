@@ -690,7 +690,7 @@ handoff:{title:'Shift Handoff',nav:'Shift Handoff',sheet:'Shift Handoff Log',sop
   {k:'ackBy',l:'Acknowledged by',t:'staff',show:r=>r.status==='Acknowledged',req:r=>r.status==='Acknowledged'}],
  cols:['date','shift',{l:'Outgoing',f:r=>esc([r.outgoing,r.outgoing2].filter(Boolean).join(' & '))},{l:'Incoming',f:r=>esc([r.incoming,r.incoming2].filter(Boolean).join(' & '))},'toFollowUp','status'],
  chips:[{l:'Pending',f:r=>r.status!=='Acknowledged'},{l:'Today',f:r=>r.date===today()}]},
-patrols:{title:'Perimeter Checks & Walkthroughs',nav:'Perimeter & Walkthroughs',sheet:'Perimeter Check Data',sop:'NH 3.1.5 · 3.1.8 · Guide',
+patrols:{title:'Perimeter Checks & Walkthroughs',nav:'Perimeter Checks',sheet:'Perimeter Check Data',sop:'NH 3.1.5 · 3.1.8 · Guide',
  desc:'Hourly patrols (every 60–90 min), the Morning Walkthrough (8–10 AM), the Midday Spot Check (12–2 PM) and the Evening Site Check (9:30–10 PM). Log within 15 minutes of the patrol.',
  fields:[
   {k:'date',l:'Date',t:'date',req:1,def:D.today},{k:'time',l:'Time',t:'time',req:1,def:D.now},
@@ -1454,11 +1454,17 @@ function ask({title,body='',ok='OK',cancel='Cancel',danger=false,fields=[]}){
 /* =========================================================
    NAV & HEADER
    ========================================================= */
-const NAV=[['Today',[['dash','Today · Dashboard']]],['Shift',[['tasks','Shift Tasks'],['notes'],['handoff'],['schedule','Schedule'],['schedpref'],['schedreq']]],['Safety & Security',[['patrols'],['incidents'],['visitors'],['trespass'],['safetyaudit'],['firstaid']]],
- ['Participants',[['wellness'],['inout'],['guestunit'],['requests'],['intakes'],['engagement'],['escalations'],['pathway','Escalation Pathway'],['foodbank']]],
- ['Program',[['tplan'],['session'],['eventprop'],['moveon']]],
- ['Residents',[['board','Community Dashboard'],['notices'],['inspections'],['plans'],['rent'],['pets'],['parking'],['entries']]],['Facilities',[['workorders'],['inventory','Inventory & Par Levels'],['requisitions']]],
- ['This site',[['site','Participants & Units'],['staff','Staff Roster'],['devices','Devices'],['info','Site Info & Contacts']]],
+/* Sidebar: the shift's routine first, in the order it happens, then participant work, safety, programs, housing,
+   facilities, scheduling, site admin and reference. Pages a role or site type can't use are hidden. */
+const NAV=[['Today',[['dash','Today · Dashboard']]],
+ ['Shift',[['tasks','Shift Tasks'],['notes'],['patrols'],['inout'],['handoff']]],
+ ['Participants',[['wellness'],['requests'],['engagement'],['guestunit'],['foodbank'],['intakes'],['escalations'],['pathway','Escalation Pathway']]],
+ ['Safety & Security',[['incidents'],['visitors'],['trespass'],['firstaid'],['safetyaudit']]],
+ ['Program',[['session'],['eventprop'],['tplan'],['moveon']]],
+ ['Residents',[['board','Community Dashboard'],['notices'],['inspections'],['plans'],['rent'],['pets'],['parking'],['entries']]],
+ ['Facilities',[['workorders'],['requisitions'],['inventory','Inventory & Par Levels']]],
+ ['Schedule',[['schedule','Schedule'],['schedreq'],['schedpref']]],
+ ['This site',[['site','Participants & Units'],['staff','Staff Roster'],['info','Site Info & Contacts'],['devices','Devices']]],
  ['Reference',[['sop','SOP Quick Reference'],['archive','Archive'],['setup','Sites & Export']]]];
 let cur=(location.hash||'').slice(1)||'dash';const chipState={},searchState={};
 function badgeFor(id){
