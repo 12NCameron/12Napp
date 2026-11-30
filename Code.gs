@@ -584,7 +584,10 @@ function put(c, id, json, flatJson) {
 function remove(c, id) {
   var u = user_();
   check_(c, id);
-  need_(u, 'Manager', 'Only managers can delete entries.');
+  // Facilitators can delete a Participant In/Out entry made by mistake; other entries need a manager.
+  // Deleted rows stay in the sheet, struck through, with who deleted them.
+  if (c === 'log-inout') need_(u, 'Facilitator', 'Only staff can delete In/Out entries.');
+  else need_(u, 'Manager', 'Only managers can delete entries.');
   var allowed = allowedIds_(u);
   return withLock_(function () {
     var hit = locate_(c, id, allowed);

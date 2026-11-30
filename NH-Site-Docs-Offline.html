@@ -1589,7 +1589,7 @@ function openForm(m,id,preset){
    <div class="dbody"><div class="fgrid" id="fgrid"></div>${!draftIsNew?`<div class="meta">Created ${esc(new Date(draft.createdAt).toLocaleString())} by ${esc(draft.createdBy||'?')}${(draft.shiftStaff||[]).length?` (on shift: ${esc(draft.shiftStaff.join(' & '))})`:''}${draft.updatedAt?` · Last edited ${esc(new Date(draft.updatedAt).toLocaleString())} by ${esc(draft.updatedBy||'?')}`:''}</div>`:''}</div>
    <div class="dfoot">${CAN_WRITE?`<button class="btn pri" type="button" data-save>Save</button>`:''}<button class="btn" type="button" data-x>${CAN_WRITE?'Cancel':'Close'}</button><span class="sp"></span>
    ${mod.copy&&!draftIsNew?`<button class="btn" type="button" data-copy>⇩ Printable copy</button>`:''}
-   ${!draftIsNew&&CAN_ADMIN&&CAN_WRITE?`<button class="btn danger" type="button" data-del>Delete</button>`:''}</div></div>`;
+   ${!draftIsNew&&CAN_WRITE&&(CAN_ADMIN||draftMod==='inout')?`<button class="btn danger" type="button" data-del>Delete</button>`:''}</div></div>`;
   document.body.appendChild(sc);
   sc.querySelectorAll('[data-x]').forEach(b=>b.onclick=closeForm);
   const sv=sc.querySelector('[data-save]');if(sv)sv.onclick=saveForm;
@@ -1736,7 +1736,7 @@ async function offerFaReq(d){const low=faLow(d);if(!low.length)return;const open
   const now=new Date().toISOString();try{for(const x of add)await putRec('requisitions',{id:uid(),site:curSite(),createdAt:now,createdBy:me(),date:today(),by:me(),item:'First aid: '+x.item,qty:'',reason:`First aid kit (${d.kit}): ${x.v==='Missing'?'missing':'low'}`,priority:/Naloxone|Gloves/.test(x.item)||x.v==='Missing'?'High':'Medium',status:'Requested'});toast('Requisitions created')}catch(e){writeErr(e)}}
 async function offerWO(rec,src){if(await ask({title:'Create a work order?',body:'Maintenance was flagged. SOP 3.3.10: every maintenance issue needs a work order.',ok:'Create work order',cancel:'Not now'}))
   openForm('workorders',null,{source:src,where:rec.unit?'Unit '+rec.unit:'',description:[rec.internal,rec.external,rec.notes,rec.action].filter(Boolean).join('\n')})}
-async function delRec(){const m=draftMod,id=draft.id;if(!await ask({title:'Delete this entry?',body:'It will be removed for everyone. This cannot be undone.',ok:'Delete',danger:true}))return;
+async function delRec(){const m=draftMod,id=draft.id;if(!await ask({title:'Delete this entry?',body:m==='inout'?`Removes every Out/In time for unit ${esc(draft.unit||'')} on this shift, for everyone. Use this for an entry made by mistake. (To remove just one time, use the × next to it on the sheet.)`:'It will be removed for everyone. This cannot be undone.',ok:'Delete',danger:true}))return;
   try{await removeRec(m,id);closeForm();toast('Entry deleted')}catch(e){writeErr(e)}}
 function copyRec(){const mod=M[draftMod];let rows='';
   for(const f of mod.fields){if(!f.k||f.t==='info'||(f.show&&!f.show(draft)))continue;let v=draft[f.k];
@@ -1820,7 +1820,7 @@ const CUSTOM={
    ${list.length?`<div class="tblwrap"><table><thead><tr><th>Unit</th><th>Participant</th><th>Now</th><th>This shift</th><th></th></tr></thead><tbody>${list.map(u=>{
      const r=siteRecs('inout').find(x=>x.id===ioId(k,d,s,u.no));const l=latest[String(u.no)];const hrs=l?(Date.now()-l.at)/36e5:0;
      const now=!l?'<span class="meta" style="margin:0">—</span>':l.t==='Out'?pill(`Out since ${l.date===today()?'':fmtDate(l.date)+' '}${l.time}`,hrs>24?'bad':'warn'):pill('In');
-     return `<tr><td><b>${u.no}</b></td><td>${esc(unitName(u)||'—')}</td><td>${now}</td><td>${r&&(r.events||[]).length?(r.events||[]).map((e,i)=>`<span class="chip" style="cursor:default;margin:0 4px 4px 0">${esc(e.t)} ${esc(e.time)}${CAN_WRITE?` <button type="button" class="btn sm ghost" style="padding:0 4px;min-height:0;line-height:1.2" data-iodel="${esc(r.id)}" data-i="${i}" aria-label="Remove ${esc(e.t)} at ${esc(e.time)} for unit ${esc(u.no)}" title="Remove this entry">×</button>`:''}</span>`).join(''):esc(r?r.times:'')}</td>
+     return `<tr><td><b>${u.no}</b></td><td>${esc(unitName(u)||'—')}</td><td>${now}</td><td>${r&&(r.events||[]).length?(r.events||[]).map((e,i)=>`<span class="chip" style="cursor:default;margin:0 4px 4px 0">${esc(e.t)} ${esc(e.time)}${CAN_WRITE?` <button type="button" class="btn sm ghost" style="padding:0 6px;min-height:0;line-height:1.3;font-weight:700;color:var(--bad,#b42318)" data-iodel="${esc(r.id)}" data-i="${i}" aria-label="Remove ${esc(e.t)} at ${esc(e.time)} for unit ${esc(u.no)}" title="Remove this entry">×</button>`:''}</span>`).join(''):esc(r?r.times:'')}</td>
       <td style="white-space:nowrap"><button class="btn sm" type="button" data-io="${u.no}" data-t="Out">Out</button> <button class="btn sm" type="button" data-io="${u.no}" data-t="In">In</button>${r?` <button class="btn sm ghost" type="button" data-ioedit="${esc(r.id)}">Edit</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`
      :`<div class="empty">No participants are moved in at this site yet.</div>`}</div>`;
   $('#ioDate').onchange=e=>{IO.date=e.target.value||today();render()};$('#ioShift').onchange=e=>{IO.shift=+e.target.value;render()};
@@ -1857,7 +1857,7 @@ async function ioRemove(id,i){const ex=recs('inout').find(x=>x.id===id);const e=
   if(!await ask({title:`Remove ${e.t} ${e.time}?`,body:`Unit ${esc(ex.unit)} · ${esc(fmtDate(ex.date))} · ${esc(ex.shift)}. Use this for a tap entered by mistake or for testing.`,ok:'Remove',danger:true}))return;
   const r=clone(ex);r.events=r.events.filter((_,j)=>j!==i);r.times=ioTimes(r.events);r.updatedAt=new Date().toISOString();r.updatedBy=me()||'';
   r.removed=[...(r.removed||[]),{...e,removedBy:me()||'',removedAt:r.updatedAt}];
-  try{if(!r.events.length&&CAN_ADMIN&&CAN_WRITE){await removeRec('inout',id)}else await putRec('inout',r);toast(`Removed ${e.t} ${e.time}`)}catch(err){writeErr(err)}}
+  try{if(!r.events.length&&CAN_WRITE){await removeRec('inout',id)}else await putRec('inout',r);toast(`Removed ${e.t} ${e.time}`)}catch(err){writeErr(err)}}
 const WB_PRESET={category:'Daily Whiteboard',activity:'Daily Whiteboard',boardType:'Quote',focus:'Reflection & Morale',location:'Admin Building'};
 async function bulkExempt(){
   const has=new Set(siteRecs('wellness').filter(r=>r.date===gridDate).map(r=>String(r.unit)));const rest=units().filter(u=>u.status==='Occupied'&&!has.has(String(u.no)));
