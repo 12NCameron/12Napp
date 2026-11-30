@@ -2767,7 +2767,7 @@ function makeApiDb(){
   const store=new Map(),listeners=new Set(),pendingKeys=new Set();let since=0,ready=false,busy=false,outbox=[],saveT=null,timer=null;
   const col=c=>{if(!store.has(c))store.set(c,new Map());return store.get(c)};
   const md={fromCache:false,hasPendingWrites:false};
-  const toErr=m=>{m=String(m||'');if(/DEVICE:/.test(m)){const [why,code]=m.replace(/^.*DEVICE:\s*/,'').split('||');return {code:'device',message:why,devCode:code||''}}return /AUTH:/.test(m)?{code:'unauthenticated',message:m.replace(/^.*AUTH:\s*/,'')}:/DENIED:/.test(m)?{code:'invalid_argument',message:m.replace(/^.*DENIED:\s*/,'')}:{code:'unavailable',message:m||'connection problem'}};
+  const toErr=m=>{m=String(m||'');if(/DEVICE:/.test(m)){const [why,code]=m.replace(/^.*DEVICE:\s*/,'').split('||');return {code:'device',message:why,devCode:code||''}}return /AUTH:/.test(m)?{code:'unauthenticated',message:m.replace(/^.*AUTH:\s*/,'')}:/DENIED:/.test(m)?{code:'invalid_argument',message:m.replace(/^.*DENIED:\s*/,'')}:{code:'server',message:m||'unknown problem'}};
   async function run(fn,...args){
     if(navigator.onLine===false)throw {code:'unavailable',message:'No internet connection'};
     const token=await getToken();if(!token){needSignIn();throw {code:'unauthenticated',message:'Sign in again'}}
@@ -2854,7 +2854,8 @@ async function bootApi(){
   let started=false;const startApp=()=>{if(started)return;started=true;API_STARTED=true;DBX=API.db;SHARED=true;CFG_READY=false;subscribeAll();API.start();render()};
   const refresh=async()=>{try{const u=await API.run('whoami');if(sess&&sess.email&&u.email!==sess.email){await API.clearAll()}sess=u;localStorage.setItem('nh-session',JSON.stringify(u));applySess(u);startApp();render()}
     catch(e){if(e.code==='device')return;if(e.code==='invalid_argument'){forgetToken();try{localStorage.removeItem('nh-session')}catch(x){}await API.clearAll();showSignIn(e.message)}
-      else if(e.code==='unauthenticated'&&!started){AFTER_SIGNIN=refresh;showSignIn()}else if(!started){GAS_OFFLINE=true;showSignIn('No connection. Connect to the internet for the first sign-in on this device.')}}};
+      else if(e.code==='unauthenticated'&&!started){AFTER_SIGNIN=refresh;showSignIn()}else if(e.code==='server'&&!started){AFTER_SIGNIN=refresh;showSignIn('The NH Site Docs server ran into a problem, so you cannot sign in right now. Tell a manager or administrator: '+e.message)}
+      else if(!started){GAS_OFFLINE=true;showSignIn('No connection. Connect to the internet for the first sign-in on this device.')}}};
   if(sess){applySess(sess);startApp();refresh()}
   else{AFTER_SIGNIN=refresh;showSignIn();if(TOKEN)refresh()}
   if('serviceWorker' in navigator&&location.protocol!=='file:'){

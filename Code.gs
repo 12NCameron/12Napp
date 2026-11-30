@@ -182,12 +182,22 @@ function devicesTab_() {
   return sh;
 }
 function deviceCode_(id) { var s = String(id || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(); return s.slice(0, 4) + '-' + s.slice(4, 8); }
+/* The Devices tab may be edited by hand: a date cell can hold any text, and "Approved" or "Yes" in Status means Active. */
+function devDate_(v) { if (!v) return ''; var d = v instanceof Date ? v : new Date(v); return isNaN(d.getTime()) ? '' : d.toISOString(); }
+function devStatus_(r) {
+  var s = String(r[4] || '').trim();
+  if (/^(active|approved?|yes|y|ok)$/i.test(s)) return 'Active';
+  if (/^(revoked|removed|no)$/i.test(s)) return 'Revoked';
+  // Waiting (or blank) with "approved" / "yes" typed in the Approved by or Approved column also counts as approved.
+  if (/^(waiting)?$/i.test(s) && (/^(approved?|yes|y)$/i.test(String(r[7]).trim()) || /^(approved?|yes|y)$/i.test(String(r[8]).trim()))) return 'Active';
+  return s || 'Waiting';
+}
 function deviceRows_() {
   var sh = central_().getSheetByName('Devices');
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, DEV_COLS.length).getValues().map(function (r, i) {
-    return { row: i + 2, id: String(r[0]), code: String(r[1]), site: String(r[2]), name: String(r[3]), status: String(r[4]), requestedBy: String(r[5]),
-      requested: r[6] ? new Date(r[6]).toISOString() : '', approvedBy: String(r[7]), approved: r[8] ? new Date(r[8]).toISOString() : '', lastSeen: r[9] ? new Date(r[9]).toISOString() : '' };
+    return { row: i + 2, id: String(r[0]).trim(), code: String(r[1]), site: String(r[2]).trim(), name: String(r[3]), status: devStatus_(r), requestedBy: String(r[5]),
+      requested: devDate_(r[6]), approvedBy: String(r[7]), approved: devDate_(r[8]), lastSeen: devDate_(r[9]) };
   });
 }
 function deviceRow_(id) { if (!id) return null; var all = deviceRows_(); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
