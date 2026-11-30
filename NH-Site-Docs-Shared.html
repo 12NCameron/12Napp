@@ -2609,7 +2609,7 @@ function renderSetup(v){const ad=CAN_ORG&&CAN_WRITE&&!!CFG;const dis=ad?'':'disa
     <p class="meta">Excel has one tab per log (named like the 12N Site Operations template), plus Participants, Staff Roster and Contacts. Keep exports in an access-restricted folder.</p>
     <table style="margin-top:8px">${MODS.map(m=>`<tr><td>${esc(M[m].nav)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${recs(m).length}</td></tr>`).join('')}</table>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-    <b>Import a backup or site details</b><p class="meta" style="margin-top:2px">Adds the entries, staff and participants from a backup (.json) file. Records already here are kept. A <b>site details</b> file goes into the site open now (${esc(site().name)}) and only fills in what's missing.${!CAN_WRITE?' Needs Staff or Admin access.':''}</p>
+    <b>Import a backup or site details</b><p class="meta" style="margin-top:2px">Adds the entries, staff and participants from a backup (.json) file. Records already here are kept. A <b>site details</b> or <b>old records</b> file goes into the site open now (${esc(site().name)}) and only adds what's missing.${!CAN_WRITE?' Needs Staff or Admin access.':''}</p>
     <label class="btn ${CAN_WRITE?'':'disabled'}" for="importFile">⇧ Choose backup file</label><input id="importFile" type="file" accept=".json,application/json" hidden ${CAN_WRITE?'':'disabled'}></div>
    <div class="card"><b style="font-size:16px">Organization</b>
     <div class="fld" style="margin-top:8px"><label for="portalUrl">12N Staff Portal link</label><input id="portalUrl" type="url" ${dis} value="${esc(CFG&&CFG.portalUrl||'')}" placeholder="https://sites.google.com/…"><span class="hint">Shown in the menu so staff can jump to the portal.</span></div>
@@ -2711,7 +2711,34 @@ async function importSiteDetails(d){
     await cfgSave(()=>{const c=CFG.sites[k];for(const [f] of fill)c[f]=String(info[f]).trim();c.contacts=[...(c.contacts||[]),...newC.map(x=>({role:x.role||'',name:x.name||'',reach:x.reach,when:x.when||''}))];
       for(const [no,id] of linked){const u=c.units.find(x=>String(x.no)===String(no));if(u)Object.assign(u,{status:'Occupied',participantId:id})}},'Site details imported');
   }catch(e){writeErr(e)}}
-function importJSON(file){if(!file)return;const rd=new FileReader();rd.onload=async()=>{let d;try{d=JSON.parse(rd.result);if(d&&d.type==='nh-site-details')return importSiteDetails(d);if(!d||!d.rec)throw 0}catch(e){toast('That file is not a valid backup.','err');return}
+/* Old logs file ({type:'nh-log-import'}): a site's earlier records, per log, split into live (recent, still in use) and
+   archive (older). Goes into the site open now. Sent in batches straight to the server; IDs come from the old workbook,
+   so running it again skips what is already there. */
+async function importLogs(d){
+  if(!CAN_ADMIN)return toast('Only managers can import old records.','err');
+  const k=curSite(),logs=d.logs||{},api=MODE==='api';
+  const plan=Object.keys(logs).filter(m=>M[m]).map(m=>({m,live:logs[m].live||[],arch:logs[m].archive||[]}));
+  const haveInv=new Set((INV[k]||[]).flatMap(i=>[String(i.id).toLowerCase(),String(i.item).trim().toLowerCase()]));
+  const inv=(d.inv||[]).filter(i=>i&&i.id&&!haveInv.has(String(i.id).toLowerCase())&&!haveInv.has(String(i.item).trim().toLowerCase()));
+  const total=plan.reduce((n,x)=>n+x.live.length+(api?x.arch.length:0),0)+inv.length;
+  const rows=plan.map(x=>`<tr><td>${esc(M[x.m].nav)}</td><td style="text-align:right">${x.live.length}</td><td style="text-align:right">${x.arch.length}</td></tr>`).join('')+(d.inv?`<tr><td>Inventory items (new)</td><td style="text-align:right">${inv.length}</td><td></td></tr>`:'');
+  if(!await ask({title:`Import old records into ${site().name}?`,ok:'Import',body:`From ${esc(d.source||'an old workbook')}.${d.note?' '+esc(d.note):''}
+    <table style="margin:8px 0;width:100%"><thead><tr><th style="text-align:left">Log</th><th style="text-align:right">Live</th><th style="text-align:right">Archive</th></tr></thead><tbody>${rows}</tbody></table>
+    ${api?'Archived entries go straight into the yearly archive files (search them on the Archive page). Keep the app open until it says it is done; it can take a few minutes. If it stops, run it again: entries already imported are skipped.':'<b>This copy only imports the live entries.</b> Import from the installed app to include the archive.'}`}))return;
+  const prep=(m,r)=>{r=clone(r);r.site=k;for(const f of M[m].fields)if(f.t==='unit'&&f.k&&r[f.k]){const p=personById(unitPid(r[f.k]),k);const first=p&&String(p.name).split(' ')[0].toLowerCase();
+      if(p&&first&&String(r[f.k+'Label']||'').toLowerCase().includes(first))r[f.k+'Pid']=p.id;if(!r[f.k+'Label'])r[f.k+'Label']=unitLabel(r[f.k])}return r};
+  let done=0,added=0,skipped=0;const tick=()=>toast(`Importing old records… ${done} of ${total}`);
+  try{
+    for(const x of plan)for(const [list,arch] of [[x.live,false],[x.arch,true]]){if(arch&&!api)continue;
+      for(let i=0;i<list.length;i+=300){const chunk=list.slice(i,i+300).map(r=>prep(x.m,r));
+        if(api){const res=await API.run('importRecords',x.m,k,chunk.map(r=>({id:r.id,json:JSON.stringify(r),flat:JSON.stringify(flatFor('log-'+x.m,r))})),arch);added+=res.added;skipped+=res.skipped}
+        else for(const r of chunk){if(recs(x.m).some(y=>y.id===r.id)){skipped++;continue}await putRec(x.m,r);added++}
+        done+=chunk.length;tick()}}
+    for(const it of inv){await putInv(k,Object.assign({},it,{updatedAt:new Date().toISOString(),updatedBy:me()||''}));added++;done++;if(done%20===0)tick()}
+  }catch(e){if(api)API.poll();return ask({title:'Import stopped',cancel:'',ok:'OK',body:`Stopped after ${done} of ${total}: ${esc(e.message||String(e))}. Run the import again with the same file to carry on; entries already imported are skipped.`})}
+  if(api)API.poll();
+  await ask({title:'Old records imported',cancel:'',ok:'OK',body:`${added} added to ${esc(site().name)}${skipped?`, ${skipped} skipped (already here)`:''}.${api?' Archived entries are on the Archive page.':''}`})}
+function importJSON(file){if(!file)return;const rd=new FileReader();rd.onload=async()=>{let d;try{d=JSON.parse(rd.result);if(d&&d.type==='nh-site-details')return importSiteDetails(d);if(d&&d.type==='nh-log-import')return importLogs(d);if(!d||!d.rec)throw 0}catch(e){toast('That file is not a valid backup.','err');return}
   // Site setup (sites, staff and participant rosters, contacts): managers only, and only when asked.
   if(d.settings&&d.settings.sites&&CAN_ORG){const names=Object.values(d.settings.sites).map(s=>s.name).join(', ');
     if(await ask({title:'Also copy the site setup?',body:`The backup includes setup for: ${names}.\nThis replaces the sites, staff rosters, participant rosters and contacts here.`,ok:'Replace setup',cancel:'Keep current setup'})){

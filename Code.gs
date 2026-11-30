@@ -600,6 +600,57 @@ function remove(c, id) {
   });
 }
 
+/* ---------------- Importing old logs (a site's earlier operations workbook) ----------------
+   Writes up to 400 entries of one log in a single request: into the site's file (live) or straight into the yearly
+   archive files. Entries whose ID is already there are skipped, so running an import again adds nothing twice. */
+function importRecords(m, site, items, toArchive) {
+  var u = user_();
+  need_(u, 'Manager', 'Only managers can import old records.');
+  if (!TAB_NAMES[m]) throw new Error('DENIED: Unknown log.');
+  var cfg = readConfig_();
+  if (!cfg || !cfg.sites || !cfg.sites[site]) throw new Error('DENIED: Unknown site.');
+  if (!siteOk_(allowedIds_(u), site)) throw new Error('DENIED: Your account is not set up for that site.');
+  if (!Array.isArray(items) || items.length > 400) throw new Error('DENIED: Send at most 400 entries at a time.');
+  var c = (toArchive ? 'arch-' : 'log-') + m, groups = {}, bad = 0;
+  items.forEach(function (it) {
+    var d = null;
+    try { d = JSON.parse(it.json); } catch (e) {}
+    if (!d || !ID_RE.test(String(it.id)) || d.id !== it.id || String(d.site) !== String(site) || String(it.json).length > 45000) { bad++; return; }
+    var flat = {}; try { flat = JSON.parse(it.flat || '{}'); } catch (e) {}
+    DOC_COLS.forEach(function (k) { delete flat[k]; });
+    var year = String(d.date || d.createdAt || '').slice(0, 4);
+    if (!/^\d{4}$/.test(year)) year = 'Undated';
+    var key = toArchive ? year : 'live';
+    (groups[key] = groups[key] || []).push({ id: String(it.id), json: String(it.json), flat: flat });
+  });
+  return withLock_(function () {
+    var added = 0, skipped = 0;
+    Object.keys(groups).forEach(function (key) {
+      var ss = toArchive ? archiveBook_(key, true) : siteBook_(site, true);
+      var sh = tabByName_(ss, TAB_NAMES[m]), have = {};
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) { have[r[0] + '|' + r[1]] = true; });
+      if (!toArchive && site) { // an entry may still sit in the central sheet from before site files
+        var old = central_().getSheetByName(TAB_NAMES[m]);
+        if (old && old.getLastRow() > 1) old.getRange(2, 1, old.getLastRow() - 1, 2).getValues().forEach(function (r) { have[r[0] + '|' + r[1]] = true; });
+      }
+      var fresh = groups[key].filter(function (x) { if (have[c + '|' + x.id]) { skipped++; return false; } have[c + '|' + x.id] = true; return true; });
+      if (!fresh.length) return;
+      var keys = {}; fresh.forEach(function (x) { Object.keys(x.flat).forEach(function (k) { keys[k] = true; }); });
+      var headers = ensureHeaders_(sh, Object.keys(keys));
+      var ts = nextTs_(tsKey_(ss, toArchive ? '' : site, sh.getName()));
+      var rows = fresh.map(function (x) {
+        var vals = headers.map(function () { return ''; });
+        vals[0] = c; vals[1] = x.id; vals[2] = ts; vals[3] = false; vals[4] = x.json; vals[5] = u.email;
+        Object.keys(x.flat).forEach(function (k) { var i = headers.indexOf(k); if (i >= FIXED.length) vals[i] = safe_(x.flat[k]); });
+        return vals;
+      });
+      sh.getRange(sh.getLastRow() + 1, 1, rows.length, headers.length).setValues(rows);
+      added += rows.length;
+    });
+    return { added: added, skipped: skipped, invalid: bad };
+  });
+}
+
 /* ---------------- Archive: one spreadsheet per year for every site, in the central Records folder ---------------- */
 
 function archiveMove(m, ids) {
@@ -1215,4 +1266,4 @@ function child_(parent, name) {
 
 /* Functions the app may call (doPost). */
 var API_ = { whoami: whoami, changes: changes, put: put, remove: remove, archiveMove: archiveMove, archiveRestore: archiveRestore, archiveQuery: archiveQuery,
-  devices: devices, registerDevice: registerDevice, revokeDevice: revokeDevice, emailSchedule: emailSchedule };
+  devices: devices, registerDevice: registerDevice, revokeDevice: revokeDevice, emailSchedule: emailSchedule, importRecords: importRecords };
