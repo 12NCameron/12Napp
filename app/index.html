@@ -2624,7 +2624,7 @@ function renderSetup(v){const ad=CAN_ORG&&CAN_WRITE&&!!CFG;const dis=ad?'':'disa
     <p class="meta">Excel has one tab per log (named like the 12N Site Operations template), plus Participants, Staff Roster and Contacts. Keep exports in an access-restricted folder.</p>
     <table style="margin-top:8px">${MODS.map(m=>`<tr><td>${esc(M[m].nav)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${recs(m).length}</td></tr>`).join('')}</table>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-    <b>Import a backup</b><p class="meta" style="margin-top:2px">Adds the entries, staff and participants from a backup (.json) file. Records already here are kept.${!CAN_WRITE?' Needs Staff or Admin access.':''}</p>
+    <b>Import a backup or site details</b><p class="meta" style="margin-top:2px">Adds the entries, staff and participants from a backup (.json) file. Records already here are kept. A <b>site details</b> file goes into the site open now (${esc(site().name)}) and only fills in what's missing.${!CAN_WRITE?' Needs Staff or Admin access.':''}</p>
     <label class="btn ${CAN_WRITE?'':'disabled'}" for="importFile">⇧ Choose backup file</label><input id="importFile" type="file" accept=".json,application/json" hidden ${CAN_WRITE?'':'disabled'}></div>
    <div class="card"><b style="font-size:16px">Organization</b>
     <div class="fld" style="margin-top:8px"><label for="portalUrl">12N Staff Portal link</label><input id="portalUrl" type="url" ${dis} value="${esc(CFG&&CFG.portalUrl||'')}" placeholder="https://sites.google.com/…"><span class="hint">Shown in the menu so staff can jump to the portal.</span></div>
@@ -2694,7 +2694,39 @@ function exportExcel(){
   add('Contacts',[['Site','Role','Contact name','Phone / email','Escalate for'],...Object.values(S().sites).flatMap(s=>[[s.name,'Police non-emergency','',s.nonEmergency,''],[s.name,'Site phone','',s.sitePhone,''],...(s.contacts||[]).map(c=>[s.name,c.role,c.name,c.reach,c.when])])]);
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});download(`12N-NH-Site-Operations-${today()}.xlsx`,new Blob([buf]))}
 function exportJSON(){download(`12N-NH-backup-${today()}.json`,JSON.stringify({v:2,settings:clone(S()),rec:Object.fromEntries(MODS.map(m=>[m,recs(m)])),inv:INV,staff:STAFF,participants:PPL,schedule:SCHED},null,1))}
-function importJSON(file){if(!file)return;const rd=new FileReader();rd.onload=async()=>{let d;try{d=JSON.parse(rd.result);if(!d||!d.rec)throw 0}catch(e){toast('That file is not a valid backup.','err');return}
+/* Site details file ({type:'nh-site-details'}): a site's address and phones, contacts, staff roster and who is in each unit,
+   gathered from a site's old operations workbook. Goes into the site that is open now. Only fills what is missing:
+   filled-in fields, staff already on the roster and occupied units are left alone. Never holds passwords. */
+async function importSiteDetails(d){
+  if(!CAN_ADMIN)return toast('Only managers can import site details.','err');
+  const k=curSite(),s=site(),info=d.site||{},norm=x=>String(x||'').trim().toLowerCase();
+  const fields=[['address','Address'],['sitePhone','Site phone'],['nonEmergency','Police non-emergency']];
+  const fill=fields.filter(([f])=>info[f]&&!String(s[f]||'').trim()),keep=fields.filter(([f])=>info[f]&&String(s[f]||'').trim()&&norm(s[f])!==norm(info[f]));
+  const reach=new Set((s.contacts||[]).map(c=>norm(c.reach)));const newC=(d.contacts||[]).filter(c=>c&&c.reach&&!reach.has(norm(c.reach)));
+  const roster=new Set(staffOf(k).filter(x=>x.status!=='Archived').map(x=>norm(x.name)));const newS=(d.staff||[]).filter(x=>x&&x.name&&!roster.has(norm(x.name)));
+  const ppl=pplOf(k).filter(p=>p.status==='Active'),moveIns=[],already=[],skipped=[];
+  for(const p of d.participants||[]){if(!p||!p.name)continue;const u=(s.units||[]).find(x=>String(x.no)===String(p.unit));
+    if(ppl.some(q=>norm(q.name)===norm(p.name)))already.push(p.name);
+    else if(!u)skipped.push(`${p.name} (there is no Unit ${p.unit})`);
+    else if(u.participantId||u.status==='Occupied'||u.status==='Out of service'){const o=personById(u.participantId,k);skipped.push(`${p.name} (Unit ${p.unit} is ${o?'taken by '+o.name:u.status.toLowerCase()})`)}
+    else moveIns.push([p,u])}
+  const li=(l,a)=>a.length?`<li><b>${l}:</b> ${esc(a.join(', '))}</li>`:'';
+  const body=`Into <b>${esc(s.name)}</b>${d.source?` from ${esc(d.source)}`:''}. Only what's missing is added; nothing here is overwritten.<ul style="margin:8px 0 0 18px;padding:0">
+    ${li('Site details',fill.map(([f,l])=>`${l}: ${info[f]}`))}${li('Contacts',newC.map(c=>c.role+(c.name?' ('+c.name+')':'')))}
+    ${li(`Staff (${newS.length})`,newS.map(x=>x.name+(x.role?' · '+x.role:'')))}${li(`Move-ins (${moveIns.length})`,moveIns.map(([p])=>`Unit ${p.unit}: ${p.name}`))}
+    ${li('Already here, skipped',[...already,...keep.map(([f,l])=>`${l} (kept ${s[f]})`)])}${li('Not added',skipped)}</ul>`;
+  if(!fill.length&&!newC.length&&!newS.length&&!moveIns.length)return ask({title:'Nothing to import',body,cancel:'',ok:'OK'});
+  if(!await ask({title:'Import site details?',body,ok:'Import'}))return;
+  try{
+    for(const x of newS)await putSub(k,'staff',{id:uid(),name:String(x.name).trim(),role:String(x.role||'').trim(),phone:x.phone||'',email:x.email||'',start:x.start||'',end:'',status:'Active',employment:EMPLOYMENT.includes(x.employment)?x.employment:''});
+    const linked=[];
+    for(const [p,u] of moveIns){const date=p.moveIn||today();
+      const r={id:uid(),name:String(p.name).trim(),unit:u.no,status:'Active',moveIn:date,moveOut:'',exitReason:'',appliances:String(p.appliances||'').trim(),notes:String(p.notes||'').trim(),history:[{date,event:'Moved in',unit:u.no,by:me()||'',note:'Imported from '+(d.source||'site details')}]};
+      await putSub(k,'participants',r);linked.push([u.no,r.id])}
+    await cfgSave(()=>{const c=CFG.sites[k];for(const [f] of fill)c[f]=String(info[f]).trim();c.contacts=[...(c.contacts||[]),...newC.map(x=>({role:x.role||'',name:x.name||'',reach:x.reach,when:x.when||''}))];
+      for(const [no,id] of linked){const u=c.units.find(x=>String(x.no)===String(no));if(u)Object.assign(u,{status:'Occupied',participantId:id})}},'Site details imported');
+  }catch(e){writeErr(e)}}
+function importJSON(file){if(!file)return;const rd=new FileReader();rd.onload=async()=>{let d;try{d=JSON.parse(rd.result);if(d&&d.type==='nh-site-details')return importSiteDetails(d);if(!d||!d.rec)throw 0}catch(e){toast('That file is not a valid backup.','err');return}
   // Site setup (sites, staff and participant rosters, contacts): managers only, and only when asked.
   if(d.settings&&d.settings.sites&&CAN_ORG){const names=Object.values(d.settings.sites).map(s=>s.name).join(', ');
     if(await ask({title:'Also copy the site setup?',body:`The backup includes setup for: ${names}.\nThis replaces the sites, staff rosters, participant rosters and contacts here.`,ok:'Replace setup',cancel:'Keep current setup'})){
