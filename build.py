@@ -1,42 +1,56 @@
-"""Build NH Site Docs from its one source file, NH-Site-Docs-Shared.html.
+"""Build NH Site Docs from src/.
 
-Outputs
-  app/                        the installable app (upload this whole folder to the web host)
-    index.html                the app
-    manifest.webmanifest      name, icon and colours used when the app is installed
-    sw.js                     offline support: keeps the app working without internet
-    icon-192.png, icon-512.png, apple-touch-icon.png
-    config.js                 connection settings (created once; your edits are never overwritten)
-  NH-Site-Docs-Offline.html   a single-device copy with no server, for emergencies
+Sources
+  src/shell.html          page markup, with {{STYLES}} and {{SCRIPTS}} placeholders
+  src/styles.css          all styles
+  src/js/NN-name.js       the app's code, one file per section, joined in file-name order into one script
+  assets/                 logo (embedded so every copy works offline) and app icons
+  config/config.js        this deployment's connection settings (server address, sign-in client, domain)
+  server/Code.gs          the server; its SERVER_API number is built into the app so the app can tell
+                          when the pasted server is out of date
 
-NH-Site-Docs-Shared.html is also what the claude.ai page publishes.
+Outputs (dist/, not committed; the GitHub workflow builds and publishes it)
+  dist/app/                       the installable app published to GitHub Pages
+  dist/NH-Site-Docs-Offline.html  a single-device copy with no server, for emergencies
+  dist/NH-Site-Docs-Shared.html   the whole app as one page body (what the claude.ai copy publishes)
 
-Run:  python build.py
-Then upload the app/ folder to the web host (see SETUP.md). Code.gs is pasted into Apps Script separately.
+Run:  python build.py          (add --check to only confirm it builds, writing nothing)
 """
+import base64
 import hashlib
 import json
 import pathlib
-import struct
-import zlib
+import re
+import shutil
+import sys
 
 here = pathlib.Path(__file__).resolve().parent
-src = (here / 'NH-Site-Docs-Shared.html').read_text(encoding='utf-8')
-app = here / 'app'
-app.mkdir(exist_ok=True)
+SRC, ASSETS, DIST = here / 'src', here / 'assets', here / 'dist'
+check_only = '--check' in sys.argv
 
-BRAND = (0x1d, 0x23, 0x60)
-CREAM = (0xf8, 0xf4, 0xe9)
 
-# ---------- the single-device offline copy ----------
-plain_head = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-              '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n')
-(here / 'NH-Site-Docs-Offline.html').write_text(plain_head + src + '\n</body>\n</html>\n', encoding='utf-8')
-print('Wrote NH-Site-Docs-Offline.html')
+def read(p):
+    return p.read_text(encoding='utf-8')
 
-# ---------- the installable app ----------
-app_head = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-            '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+
+# ---------- the app as one page body ----------
+server = read(here / 'server' / 'Code.gs')
+m = re.search(r'^var SERVER_API = (\d+);', server, re.M)
+if not m:
+    sys.exit('server/Code.gs has no "var SERVER_API = <number>;" line')
+server_api = m.group(1)
+
+scripts = ''.join(s if s.endswith('\n') else s + '\n' for s in (read(p) for p in sorted((SRC / 'js').glob('*.js'))))[:-1]
+logo = 'data:image/jpeg;base64,' + base64.b64encode((ASSETS / '12n-logo-wordmark.jpg').read_bytes()).decode()
+scripts = scripts.replace('{{LOGO_DATA_URI}}', logo).replace('{{SERVER_API}}', server_api)
+for token in re.findall(r'\{\{[A-Z_]+\}\}', scripts):
+    sys.exit(f'Unfilled placeholder {token} in src/js')
+body = read(SRC / 'shell.html').rstrip('\n')
+body = body.replace('{{STYLES}}', read(SRC / 'styles.css').rstrip('\n')).replace('{{SCRIPTS}}', scripts)
+
+head = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n')
+app_head = (head +
             '<meta name="theme-color" content="#433f6b">\n'
             '<meta name="mobile-web-app-capable" content="yes">\n'
             '<meta name="apple-mobile-web-app-capable" content="yes">\n'
@@ -46,39 +60,23 @@ app_head = ('<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n
             '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n'
             '<script src="config.js"></script>\n'
             '</head>\n<body>\n')
-index = app_head + src + '\n</body>\n</html>\n'
-(app / 'index.html').write_text(index, encoding='utf-8')
+offline = head + '</head>\n<body>\n' + body + '\n</body>\n</html>\n'
+index = app_head + body + '\n</body>\n</html>\n'
 
-cfg = app / 'config.js'
-if not cfg.exists():
-    cfg.write_text(
-        "/* NH Site Docs: connection settings. Fill these in during setup (see SETUP.md). */\n"
-        "window.NH_CONFIG = {\n"
-        "  apiUrl: '',     // Apps Script web app URL, ending in /exec\n"
-        "  clientId: '',   // Google OAuth Web client ID, ending in .apps.googleusercontent.com\n"
-        "  domain: '12neighbours.com',  // only accounts from this Google Workspace domain can sign in\n"
-        "  movedTo: ''     // after moving the app to a new address, put the new address here in the OLD copy\n"
-        "};\n", encoding='utf-8')
-    print('Created app/config.js (fill it in)')
-
+ICONS = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']
 manifest = {
     "name": "NH Site Docs",
     "short_name": "NH Site Docs",
     "description": "Shift documentation for 12 Neighbours Neighbourly Homes sites.",
-    "id": "./",
-    "start_url": "./",
-    "scope": "./",
-    "display": "standalone",
-    "orientation": "any",
-    "background_color": "#f8f4e9",
-    "theme_color": "#433f6b",
+    "id": "./", "start_url": "./", "scope": "./",
+    "display": "standalone", "orientation": "any",
+    "background_color": "#f8f4e9", "theme_color": "#433f6b",
     "icons": [
         {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
         {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
         {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     ],
 }
-(app / 'manifest.webmanifest').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 
 version = hashlib.sha1(index.encode('utf-8')).hexdigest()[:10]
 sw = """/* NH Site Docs offline support. Generated by build.py; version changes with every build. */
@@ -113,42 +111,21 @@ self.addEventListener('fetch', e => {
   }
 });
 """ % version
+
+if check_only:
+    print('Builds OK · version', version, '· server API', server_api)
+    sys.exit(0)
+
+app = DIST / 'app'
+if app.exists():
+    shutil.rmtree(app)
+app.mkdir(parents=True)
+(app / 'index.html').write_text(index, encoding='utf-8')
+(app / 'manifest.webmanifest').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 (app / 'sw.js').write_text(sw, encoding='utf-8')
-
-
-# ---------- icons (drawn here so there is nothing else to install) ----------
-def png(path, size):
-    def inside_house(x, y):
-        # coordinates in 0..1, content kept inside the central 70% so it survives icon masks
-        roof_top, roof_base, body_bottom = 0.22, 0.48, 0.78
-        if roof_top <= y <= roof_base:
-            half = 0.30 * (y - roof_top) / (roof_base - roof_top)
-            return abs(x - 0.5) <= half
-        if roof_base < y <= body_bottom and 0.28 <= x <= 0.72:
-            door = 0.44 <= x <= 0.56 and y >= 0.60
-            return not door
-        return False
-    rows = []
-    for py in range(size):
-        row = bytearray([0])
-        for px in range(size):
-            # 2x2 supersampling for smooth edges
-            hits = sum(inside_house((px + dx) / size, (py + dy) / size) for dx in (0.25, 0.75) for dy in (0.25, 0.75))
-            a = hits / 4
-            row += bytes(round(BRAND[i] * (1 - a) + CREAM[i] * a) for i in range(3))
-        rows.append(bytes(row))
-    raw = b''.join(rows)
-
-    def chunk(tag, data):
-        return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
-    data = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-    path.write_bytes(data)
-
-
-# The real icons are made from the 12 Neighbours logo (assets/12n-logo.png) and committed in app/.
-# These plain house icons are only a fallback if an icon file is ever missing.
-for name, size in (('icon-192.png', 192), ('icon-512.png', 512), ('icon-maskable-512.png', 512), ('apple-touch-icon.png', 180)):
-    if not (app / name).exists():
-        png(app / name, size)
-print('Wrote app/ (index.html, manifest, sw.js, icons) · version', version)
+shutil.copy(here / 'config' / 'config.js', app / 'config.js')
+for name in ICONS:
+    shutil.copy(ASSETS / 'icons' / name, app / name)
+(DIST / 'NH-Site-Docs-Offline.html').write_text(offline, encoding='utf-8')
+(DIST / 'NH-Site-Docs-Shared.html').write_text(body + '\n', encoding='utf-8')
+print('Built dist/app (version', version + ', server API', server_api + '), dist/NH-Site-Docs-Offline.html, dist/NH-Site-Docs-Shared.html')

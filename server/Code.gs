@@ -45,6 +45,7 @@ var FORMAL = { incidents: 'Incident Reports', wellness: 'Room Wellness Checks', 
   escalations: 'Resident Escalations' };
 var COLLECTION_RE = /^((log|arch)-[a-z]+|inv-[A-Za-z0-9_-]+|config|checks|sites\/[A-Za-z0-9_-]+\/(staff|participants|schedule))$/;
 var ID_RE = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
+var SERVER_API = 1; // raise by one whenever the app needs something new from this server (build.py builds it into the app)
 var REQ_EMAIL = null; // set per request from the verified Google sign-in
 var REQ_DEVICE = null; // {id, label} the app sends with every request (see Devices below)
 
@@ -143,12 +144,30 @@ function transferOwnership() { return transferOwnershipTo(NEW_OWNER); }
 
 /* ---------------- Access control ---------------- */
 
+/* Every request checks the Access and Devices tabs. Their rows are cached for a minute so the app's sync checks
+   (every 20 seconds per open device) don't reread them each time. A hand edit to either tab applies within a minute;
+   approving or removing a device in the app applies at once. */
+var TAB_CACHE_SECONDS = 60;
+function cachedRows_(key, read) {
+  var cache = CacheService.getScriptCache(), hit = cache.get(key);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  var rows = read();
+  try { var s = JSON.stringify(rows); if (s.length < 90000) cache.put(key, s, TAB_CACHE_SECONDS); } catch (e) {}
+  return rows;
+}
+function accessRows_() {
+  return cachedRows_('tab_access', function () {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Access');
+    return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 5).getDisplayValues() : [];
+  });
+}
+function forgetDevices_() { try { CacheService.getScriptCache().remove('tab_devices'); } catch (e) {} }
+
 /** Returns {email, role, sites}. sites = null (every site) or a list of site names / ids from the Access tab. */
 function user_() {
   var email = String(REQ_EMAIL || Session.getActiveUser().getEmail() || '').toLowerCase();
   var owner = (Session.getEffectiveUser().getEmail() || '').toLowerCase();
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Access');
-  var rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues() : [];
+  var rows = accessRows_();
   var own = null, wild = null;
   rows.forEach(function (r) {
     var who = String(r[0] || '').trim().toLowerCase(), role = normRole_(r[1]);
@@ -192,7 +211,8 @@ function devStatus_(r) {
   if (/^(waiting)?$/i.test(s) && (/^(approved?|yes|y)$/i.test(String(r[7]).trim()) || /^(approved?|yes|y)$/i.test(String(r[8]).trim()))) return 'Active';
   return s || 'Waiting';
 }
-function deviceRows_() {
+function deviceRows_(fresh) {
+  if (!fresh) return cachedRows_('tab_devices', function () { return deviceRows_(true); });
   var sh = central_().getSheetByName('Devices');
   if (!sh || sh.getLastRow() < 2) return [];
   // The Site column holds the site's ID; a site name typed by hand (e.g. "Site 3") is matched to its ID.
@@ -208,7 +228,7 @@ function deviceRows_() {
       requested: devDate_(r[6]), approvedBy: String(r[7]), approved: devDate_(r[8]), lastSeen: devDate_(r[9]) };
   });
 }
-function deviceRow_(id) { if (!id) return null; var all = deviceRows_(); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
+function deviceRow_(id, fresh) { if (!id) return null; var all = deviceRows_(fresh); for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i]; return null; }
 function deviceGate_(u) {
   if (!u.siteAccount) throw new Error('DENIED: ' + u.email + ' is a personal account. Facilitators sign in with the site\'s own account, on a device registered to the site. (Supervisors, managers and administrators can use their own accounts on any device.)');
   var id = REQ_DEVICE && REQ_DEVICE.id;
@@ -216,7 +236,7 @@ function deviceGate_(u) {
   var dev = deviceRow_(id), allowed = allowedIds_(u);
   if (dev && dev.status === 'Active' && dev.site && siteOk_(allowed, dev.site)) {
     if (!dev.lastSeen || Date.now() - new Date(dev.lastSeen).getTime() > 3600000) {
-      try { withLock_(function () { central_().getSheetByName('Devices').getRange(dev.row, 10).setValue(new Date()); }); } catch (e) {}
+      try { withLock_(function () { var d = deviceRow_(id, true); if (d) central_().getSheetByName('Devices').getRange(d.row, 10).setValue(new Date()); forgetDevices_(); }); } catch (e) {}
     }
     return;
   }
@@ -224,9 +244,10 @@ function deviceGate_(u) {
   if (allowed) { var ks = Object.keys(allowed); if (ks.length === 1) guess = ks[0]; }
   if (!dev) {
     try { withLock_(function () {
-      if (deviceRow_(id)) return;
+      if (deviceRow_(id, true)) return;
       var sh = devicesTab_();
       sh.getRange(sh.getLastRow() + 1, 1, 1, DEV_COLS.length).setValues([[id, deviceCode_(id), guess, REQ_DEVICE.label || '', 'Waiting', u.email, new Date(), '', '', new Date()]]);
+      forgetDevices_();
     }); } catch (e) {}
   }
   var why = dev && dev.status === 'Revoked' ? 'This device\'s access was removed.' : dev && dev.status === 'Active' ? 'This device is registered to a different site.' : 'This device isn\'t registered to a site yet.';
@@ -238,7 +259,7 @@ function devices() {
   var u = user_();
   need_(u, 'Supervisor', 'Only supervisors and managers can register devices.');
   var allowed = allowedIds_(u), me = REQ_DEVICE && REQ_DEVICE.id;
-  var list = deviceRows_().filter(function (d) { return !d.site || siteOk_(allowed, d.site); }).map(function (d) { delete d.row; d.mine = d.id === me; return d; });
+  var list = deviceRows_(true).filter(function (d) { return !d.site || siteOk_(allowed, d.site); }).map(function (d) { delete d.row; d.mine = d.id === me; return d; });
   var self = list.filter(function (d) { return d.mine; })[0] || null;
   return { me: me ? { id: me, code: deviceCode_(me), status: self ? self.status : 'Not registered', site: self ? self.site : '' } : null, list: list };
 }
@@ -252,11 +273,12 @@ function registerDevice(id, site, name) {
   if (!cfg || !cfg.sites || !cfg.sites[site]) throw new Error('DENIED: Unknown site.');
   if (!devCanSite_(u, site)) throw new Error('DENIED: Your account is not set up for that site.');
   return withLock_(function () {
-    var sh = devicesTab_(), d = deviceRow_(id);
+    var sh = devicesTab_(), d = deviceRow_(id, true);
     if (d && d.site && d.site !== site && !devCanSite_(u, d.site)) throw new Error('DENIED: That device belongs to a site you don\'t manage.');
     var row = d ? d.row : sh.getLastRow() + 1;
     var vals = [id, deviceCode_(id), site, String(name || (d && d.name) || '').slice(0, 80), 'Active', d ? d.requestedBy : u.email, d && d.requested ? new Date(d.requested) : new Date(), u.email, new Date(), d && d.lastSeen ? new Date(d.lastSeen) : ''];
     sh.getRange(row, 1, 1, DEV_COLS.length).setValues([vals]);
+    forgetDevices_();
     return { ok: true };
   });
 }
@@ -265,10 +287,11 @@ function revokeDevice(id) {
   var u = user_();
   need_(u, 'Supervisor', 'Only supervisors and managers can remove devices.');
   return withLock_(function () {
-    var d = deviceRow_(String(id || ''));
+    var d = deviceRow_(String(id || ''), true);
     if (!d) throw new Error('DENIED: Unknown device.');
     if (d.site && !devCanSite_(u, d.site)) throw new Error('DENIED: That device belongs to a site you don\'t manage.');
     central_().getSheetByName('Devices').getRange(d.row, 5).setValue('Revoked');
+    forgetDevices_();
     return { ok: true };
   });
 }
@@ -502,7 +525,7 @@ function whoami() {
     email: u.email, role: u.role, sites: u.sites,
     sheetUrl: org ? central_().getUrl() : '',
     recordsUrl: org ? rootFolder_().getUrl() : '',
-    siteSheets: siteSheets, siteFolders: siteFolders
+    siteSheets: siteSheets, siteFolders: siteFolders, serverApi: SERVER_API
   };
 }
 

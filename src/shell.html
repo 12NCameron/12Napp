@@ -1,0 +1,27 @@
+<title>NH Site Docs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+{{STYLES}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<div class="app">
+  <nav class="side" id="side" aria-label="Sections"></nav>
+  <main>
+    <div id="banner"></div>
+    <header class="top">
+      <button class="btn sm menu" id="menuBtn" type="button">☰ Menu</button>
+      <div class="tsel"><label for="siteSel">Site</label><select id="siteSel"></select></div>
+      <div class="tsel"><label for="on1">On shift (2 staff)</label><div class="pair"><select id="on1" aria-label="First staff member on shift"></select><select id="on2" aria-label="Second staff member on shift"></select></div></div>
+      <div class="tsel"><label for="meSel">Logging as</label><select id="meSel"></select></div>
+      <span class="shiftpill" id="shiftPill"></span>
+      <span class="syncpill" id="sync"><i></i><span>Connecting…</span></span>
+      <span class="pill" id="rolePill" hidden></span>
+    </header>
+    <div class="wrap" id="view"><p class="meta">Loading site records…</p></div>
+  </main>
+</div>
+
+<script>
+{{SCRIPTS}}
+</script>

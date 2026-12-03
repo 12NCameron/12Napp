@@ -12,3 +12,6 @@ Thumbs.db
 *.xls
 *.csv
 *backup*.json
+
+# Built by build.py (the GitHub workflow builds and publishes it)
+dist/
