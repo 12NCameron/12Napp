@@ -1,6 +1,6 @@
 # Tests, builds and publishes the installable app (dist/app) to GitHub Pages on every push to main.
 # Turn on once: Settings → Pages → Source: GitHub Actions (and again after the repository is made private and then public).
-# To re-run a failed deploy without changing anything: Actions → this workflow → Run workflow.
+# To re-run a failed deploy without changing anything: Actions → "Test and publish app" → Run workflow.
 # A failure only at "deploy-pages" is usually a temporary GitHub problem; re-running fixes it.
 # A failure at "Server tests", "Build" or "App code check" means the change broke something: nothing is published.
 name: Test and publish app
