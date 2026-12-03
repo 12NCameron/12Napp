@@ -104,7 +104,11 @@ async function importSiteDetails(d){
   const fields=[['address','Address'],['sitePhone','Site phone'],['nonEmergency','Police non-emergency']];
   const fill=fields.filter(([f])=>info[f]&&!String(s[f]||'').trim()),keep=fields.filter(([f])=>info[f]&&String(s[f]||'').trim()&&norm(s[f])!==norm(info[f]));
   const reach=new Set((s.contacts||[]).map(c=>norm(c.reach)));const newC=(d.contacts||[]).filter(c=>c&&c.reach&&!reach.has(norm(c.reach)));
-  const roster=new Set(staffOf(k).filter(x=>x.status!=='Archived').map(x=>norm(x.name)));const newS=(d.staff||[]).filter(x=>x&&x.name&&!roster.has(norm(x.name)));
+  /* Workbooks often list staff by first name only ("Jessi"), while the roster has full names ("Jessi …"): a first name that
+     matches someone already on the roster (or the other way round) is treated as the same person. */
+  const cur=staffOf(k).filter(x=>x.status!=='Archived').map(x=>norm(x.name)),first=n=>n.split(/\s+/)[0];
+  const onRoster=n=>{n=norm(n);return cur.some(c=>c===n||(!n.includes(' ')&&first(c)===n)||(!c.includes(' ')&&first(n)===c))};
+  const newS=(d.staff||[]).filter(x=>x&&x.name&&!onRoster(x.name));
   const ppl=pplOf(k).filter(p=>p.status==='Active'),moveIns=[],already=[],skipped=[];
   for(const p of d.participants||[]){if(!p||!p.name)continue;const u=(s.units||[]).find(x=>String(x.no)===String(p.unit));
     if(ppl.some(q=>norm(q.name)===norm(p.name)))already.push(p.name);
