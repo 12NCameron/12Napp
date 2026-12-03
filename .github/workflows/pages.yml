@@ -2,7 +2,7 @@
 # Turn on once: Settings → Pages → Source: GitHub Actions.
 # To re-run a failed deploy without changing anything: Actions → this workflow → Run workflow.
 # A failure only at "deploy-pages" is usually a temporary GitHub problem; re-running fixes it.
-# A failure at "Server tests" or "Build" means the change broke something: nothing is published.
+# A failure at "Server tests", "Build" or "App code check" means the change broke something: nothing is published.
 name: Test and publish app
 
 on:
